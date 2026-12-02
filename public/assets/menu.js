@@ -2109,7 +2109,9 @@
   }
 
   init();
-  setInterval(atualizarSilencioso, 20000);
+  // Atualização automática do link: 8s (antes 20s). O dono altera no painel
+  // (desconto, preço, abrir/fechar) e quem já está com o link aberto vê rápido.
+  setInterval(atualizarSilencioso, 8000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) atualizarSilencioso();
   });
