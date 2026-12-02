@@ -70,7 +70,7 @@ function formatDateTimeBR(sqliteDate) {
 }
 
 /** Mensagem organizada que vai para o WhatsApp do vendedor */
-function buildWhatsappMessage({ business, order, items, deliveryLabel }) {
+function buildWhatsappMessage({ business, order, items, deliveryLabel, desconto = null }) {
   const lines = [];
   lines.push(`*NOVO PEDIDO — ${business.name}*`);
   lines.push(`Pedido: *${order.code}*`);
@@ -82,6 +82,9 @@ function buildWhatsappMessage({ business, order, items, deliveryLabel }) {
   }
   lines.push('');
   lines.push(`Subtotal: ${brl(order.subtotal_cents)}`);
+  if (desconto && Number(desconto.cents) > 0) {
+    lines.push(`Desconto (${Number(desconto.pct) || 0}% comprando pelo site): -${brl(desconto.cents)}`);
+  }
   lines.push(
     order.fulfillment === 'pickup'
       ? 'Retirada no local: grátis'

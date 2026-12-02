@@ -561,6 +561,47 @@
           </div>
         </div>
 
+        <!-- compre pelo site com desconto (exclusivo MDN Presents) -->
+        <div class="panel" id="panelCompraSite" hidden>
+          <div class="panel-head">
+            <h3>Compre pelo site · desconto</h3>
+            <p>Ligue a compra pelo site e escolha a porcentagem de desconto que o cliente ganha ao
+              fechar o pedido aqui — em vez de pedir pelo WhatsApp.</p>
+          </div>
+          <div class="panel-body">
+            <label class="switch-row" style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+              <label class="switch">
+                <input type="checkbox" id="csAtivo">
+                <span class="track"></span>
+              </label>
+              <span>Aceitar compra pelo site com desconto</span>
+            </label>
+
+            <div class="field">
+              <label for="csPct">Desconto para quem compra pelo site (%)</label>
+              <input class="input" id="csPct" type="number" min="0" max="90" step="1" value="10"
+                     inputmode="numeric" placeholder="10" style="max-width:160px">
+              <div class="hint">
+                Ex.: <strong>10%</strong> — o cliente vê o desconto no carrinho e no resumo do pedido.
+                Vale só para pedidos fechados pelo site.
+              </div>
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px">
+              <button type="button" class="btn btn-sm btn-ghost" data-cs-pct="5">5%</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-cs-pct="10">10%</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-cs-pct="15">15%</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-cs-pct="20">20%</button>
+            </div>
+
+            <div class="pix-note" id="csPreview" style="background:#f3f7f4;color:#1e4d3a;margin-bottom:12px"></div>
+
+            <div class="form-actions">
+              <button class="btn btn-primary" id="csSalvar">Salvar desconto</button>
+            </div>
+          </div>
+        </div>
+
         <!-- cartão de crédito online (Mercado Pago) -->
         <div class="panel">
           <div class="panel-head">
