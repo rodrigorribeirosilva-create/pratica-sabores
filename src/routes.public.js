@@ -20,6 +20,39 @@ const {
   motivoRecusa,
 } = require('./pagamentos');
 
+
+/* ==================================================================== */
+/* COMPRA PELO SITE — desconto (por loja; exclusivo da MDN Presents)     */
+/* ==================================================================== */
+
+/**
+ * A loja aceita pedido pelo site com desconto? Só a MDN Presents usa essa
+ * configuração (`checkout.compra_site`). Para qualquer outra loja devolve
+ * { ativo: false }, então nada muda no comportamento de sempre.
+ */
+function configCompraSite(storeId, store) {
+  const desligado = { ativo: false, desconto_pct: 0 };
+  try {
+    if (!store || store.slug !== 'mdn-presents') return desligado;
+    const cfg = getSetting(storeId, 'checkout', {}) || {};
+    const c = cfg.compra_site || null;
+    if (!c || c.ativo !== true) return desligado;
+    const pct = Math.max(0, Math.min(90, Math.round(Number(c.desconto_pct) || 0)));
+    if (!pct) return desligado;
+    return { ativo: true, desconto_pct: pct };
+  } catch {
+    return desligado;
+  }
+}
+
+/** Desconto em centavos sobre um subtotal (arredonda para baixo, a favor do cliente). */
+function calcularDesconto(subtotalCents, cfg) {
+  if (!cfg || !cfg.ativo || !cfg.desconto_pct) return 0;
+  const total = Math.max(0, Number(subtotalCents) || 0);
+  const cents = Math.round((total * cfg.desconto_pct) / 100);
+  return Math.min(total, cents);
+}
+
 const router = express.Router();
 
 /* --------------------------- rate limit simples --------------------------- */
@@ -242,6 +275,11 @@ router.get('/menu', (req, res) => {
     })),
     pagamentos_online: { cartao: configPublica(store.id) },
     checkout_modo: modoCheckout,
+    /* "Compre pelo site" com desconto — só a MDN Presents liga isso no painel */
+    compra_site: (() => {
+      const c = configCompraSite(store.id, store);
+      return { ativo: c.ativo, desconto_pct: c.desconto_pct };
+    })(),
     accepting_orders: delivery.accepting_orders !== false,
     closed_message: delivery.closed_message || 'Estamos fechados para novos pedidos agora. Volte em breve!',
     categories,
@@ -426,13 +464,20 @@ router.post(
       const payments = getSetting(store.id, 'payments', []) || [];
       const deliveryLabelMap = Object.fromEntries((delivery.periods || []).map((p) => [p.label, p.label]));
 
-      const subtotal_cents = resolved.reduce((sum, it) => sum + it.price_cents * it.qty, 0);
+      const subtotal_bruto_cents = resolved.reduce((sum, it) => sum + it.price_cents * it.qty, 0);
+
+      // compra pelo site com desconto (MDN Presents): abate do subtotal
+      const cfgDesconto = configCompraSite(store.id, store);
+      const desconto_cents = calcularDesconto(subtotal_bruto_cents, cfgDesconto);
+      const subtotal_cents = subtotal_bruto_cents - desconto_cents;
 
       let fee_cents = 0;
       if (fulfillment === 'delivery') {
         fee_cents = Number(delivery.fee_cents || 0);
         const freeAbove = Number(delivery.free_above_cents || 0);
-        if (freeAbove > 0 && subtotal_cents >= freeAbove) fee_cents = 0;
+        // frete grátis continua olhando o valor cheio: o desconto não pode
+        // tirar o cliente da faixa de entrega grátis
+        if (freeAbove > 0 && subtotal_bruto_cents >= freeAbove) fee_cents = 0;
       }
       const total_cents = subtotal_cents + fee_cents;
 
@@ -465,7 +510,7 @@ router.post(
           fulfillment,
           paymentLabel,
           period,
-          subtotal_cents,
+          subtotal_bruto_cents,
           fee_cents,
           total_cents,
           JSON.stringify(resolved),
@@ -494,6 +539,7 @@ router.post(
         : '';
 
       const message = buildWhatsappMessage({
+        desconto: { cents: desconto_cents, pct: cfgDesconto.ativo ? cfgDesconto.desconto_pct : 0 },
         business: { ...business, name: business.name || store.name },
         order: {
           ...order,
@@ -522,7 +568,9 @@ router.post(
           payment_key: (pay && pay.key) || '',
           id: order.id,
           code: order.code,
-          subtotal_cents,
+          subtotal_cents: subtotal_bruto_cents,
+          desconto_cents,
+          desconto_pct: cfgDesconto.ativo ? cfgDesconto.desconto_pct : 0,
           fee_cents,
           total_cents,
           fulfillment,

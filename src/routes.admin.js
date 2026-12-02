@@ -357,6 +357,14 @@ router.get('/settings', requireAuth, (req, res) => {
     delivery: getSetting(req.store.id, 'delivery', {}),
     payments: getSetting(req.store.id, 'payments', []),
     checkout: getSetting(req.store.id, 'checkout', { modo: 'todos' }),
+    /* só a MDN usa; nas outras lojas vai sempre desligado */
+    compra_site: (() => {
+      const cfg = getSetting(req.store.id, 'checkout', {}) || {};
+      const c = cfg.compra_site || {};
+      const ehMdn = req.store.slug === 'mdn-presents';
+      const pct = Math.max(0, Math.min(90, Math.round(Number(c.desconto_pct) || 0)));
+      return { ativo: ehMdn && c.ativo === true && pct > 0, desconto_pct: ehMdn ? pct : 0 };
+    })(),
     messages: getSetting(req.store.id, 'messages', {}),
     mercadopago: (() => {
       const mp = getSetting(req.store.id, 'mercadopago', {}) || {};
@@ -498,11 +506,34 @@ router.put('/settings', requireAuth, (req, res) => {
     });
   }
 
-  /* Modo de exibição das formas de pagamento no site do cliente */
-  if (body.checkout && body.checkout.modo !== undefined) {
-    setSetting(id, 'checkout', {
-      modo: String(body.checkout.modo).toLowerCase() === 'online' ? 'online' : 'todos',
-    });
+  /* Modo de exibição das formas de pagamento no site do cliente.
+     Preserva os outros campos (ex.: compra_site) para não apagar configuração. */
+  if (body.checkout && (body.checkout.modo !== undefined || body.checkout.compra_site !== undefined)) {
+    const atual = getSetting(id, 'checkout', {}) || {};
+    const proximo = {
+      ...atual,
+      modo:
+        body.checkout.modo === undefined
+          ? atual.modo === 'online'
+            ? 'online'
+            : 'todos'
+          : String(body.checkout.modo).toLowerCase() === 'online'
+          ? 'online'
+          : 'todos',
+    };
+
+    /* "Compre pelo site" com desconto — exclusivo da MDN Presents.
+       Em qualquer outra loja o pedido é descartado sem gravar nada. */
+    if (body.checkout.compra_site !== undefined && req.store.slug === 'mdn-presents') {
+      const c = body.checkout.compra_site || {};
+      const pct = Math.max(0, Math.min(90, Math.round(Number(c.desconto_pct) || 0)));
+      proximo.compra_site = {
+        ativo: c.ativo === true && pct > 0,
+        desconto_pct: pct,
+      };
+    }
+
+    setSetting(id, 'checkout', proximo);
   }
 
   if (Array.isArray(body.payments)) {

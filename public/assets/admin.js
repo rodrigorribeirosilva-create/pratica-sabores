@@ -1696,6 +1696,9 @@
       state.mercadopago = s.mercadopago || {};
       renderMercadoPago();
 
+      // "Compre pelo site · desconto" — só existe na MDN Presents
+      renderCompraSite(s.compra_site, s.store);
+
       renderLink();
     } catch (err) {
       toast(err.message, 'err');
@@ -1927,6 +1930,88 @@
     state.payments.push({ id: `pay${Date.now()}`, label: '', instructions: '', key: '', pay_url: '', active: true });
     renderPayments();
   });
+  /* ------------- Compre pelo site · desconto (exclusivo MDN Presents) ------------- */
+  function ehMdnPresents() {
+    const slug =
+      (state.settings && state.settings.store && state.settings.store.slug) ||
+      (state.menu && state.menu.store && state.menu.store.slug) ||
+      '';
+    return String(slug).toLowerCase() === 'mdn-presents';
+  }
+
+  function csPctValor() {
+    const bruto = Number(String((el('csPct') || {}).value || '').replace(',', '.'));
+    return Math.max(0, Math.min(90, Math.round(Number.isFinite(bruto) ? bruto : 0)));
+  }
+
+  function atualizarPreviewCompraSite() {
+    const box = el('csPreview');
+    if (!box) return;
+    const pct = csPctValor();
+    const ligado = !!(el('csAtivo') && el('csAtivo').checked);
+    const desligado = '<strong>Desligado.</strong> O cliente compra como hoje (sem desconto pelo site).';
+    if (!ligado || !pct) {
+      box.innerHTML = ligado ? 'Coloque uma porcentagem (ex.: <strong>10</strong>) para ativar o desconto.' : desligado;
+      return;
+    }
+    // exemplo com R$ 100,00 para o lojista entender na hora
+    const base = 10000;
+    const desconto = Math.round((base * pct) / 100);
+    const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+    box.innerHTML = `Cliente vê: Subtotal ${brl.format(base / 100)} · <strong>Desconto (${pct}%) −${brl.format(
+      desconto / 100
+    )}</strong> · Total ${brl.format((base - desconto) / 100)}<br><span style="font-size:12px">Comprando pelo site o cliente paga ${pct}% menos.</span>`;
+  }
+
+  function renderCompraSite(cfg, loja) {
+    const panel = el('panelCompraSite');
+    if (!panel) return;
+    const slug = String((loja && loja.slug) || (state.settings.store && state.settings.store.slug) || '').toLowerCase();
+    const ehMdn = slug === 'mdn-presents';
+    panel.hidden = !ehMdn;
+    if (!ehMdn) return;
+    const c = cfg || {};
+    if (el('csAtivo')) el('csAtivo').checked = c.ativo === true;
+    if (el('csPct')) el('csPct').value = String(Number(c.desconto_pct) || 10);
+    atualizarPreviewCompraSite();
+  }
+
+  if (el('csAtivo')) {
+    el('csAtivo').addEventListener('change', atualizarPreviewCompraSite);
+    el('csPct').addEventListener('input', atualizarPreviewCompraSite);
+    qsa('[data-cs-pct]').forEach((b) =>
+      b.addEventListener('click', () => {
+        el('csPct').value = b.dataset.csPct;
+        if (!el('csAtivo').checked) el('csAtivo').checked = true;
+        atualizarPreviewCompraSite();
+      })
+    );
+    el('csSalvar').addEventListener('click', async () => {
+      const ligado = el('csAtivo').checked;
+      const pct = csPctValor();
+      if (ligado && (pct < 1 || pct > 90)) {
+        return toast('Coloque uma porcentagem de desconto entre 1% e 90%.', 'err');
+      }
+      try {
+        await api('/api/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            checkout: { compra_site: { ativo: ligado, desconto_pct: pct } },
+          }),
+        });
+        toast(
+          ligado
+            ? `Salvo: compra pelo site com ${pct}% de desconto.`
+            : 'Salvo: compra pelo site com desconto desligada.',
+          'ok'
+        );
+        loadSettings();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    });
+  }
+
   el('savePaymentsBtn').addEventListener('click', async () => {
     try {
       await api('/api/admin/settings', {

@@ -39,6 +39,7 @@
     payments: [],
     mpCartao: { disponivel: false, public_key: '' },
     checkoutModo: 'todos',
+    compraSite: { ativo: false, desconto_pct: 0 },
     pedidoCartao: '',
     business: {},
     segment: 'food',
@@ -220,14 +221,34 @@
       })
       .filter(Boolean);
 
+  /** Desconto de "compre pelo site" (MDN): % sobre o subtotal. */
+  function descontoDoSite(subtotal) {
+    const cs = state.compraSite || {};
+    if (!cs.ativo || !cs.desconto_pct) return 0;
+    return Math.max(0, Math.min(subtotal, Math.round((subtotal * cs.desconto_pct) / 100)));
+  }
+
   function totals() {
     const items = cartEntries();
     const count = items.reduce((s, i) => s + i.qty, 0);
-    const subtotal = items.reduce((s, i) => s + i.price_cents * i.qty, 0);
+    const subtotalBruto = items.reduce((s, i) => s + i.price_cents * i.qty, 0);
+    const desconto = descontoDoSite(subtotalBruto);
+    const subtotal = subtotalBruto - desconto;
     const feeCfg = Number(state.delivery.fee_cents || 0);
     const freeAbove = Number(state.delivery.free_above_cents || 0);
-    const fee = freeAbove > 0 && subtotal >= freeAbove ? 0 : feeCfg;
-    return { items, count, subtotal, fee, total: subtotal + fee, freeAbove };
+    // entrega grátis continua olhando o valor cheio (como sempre foi)
+    const fee = freeAbove > 0 && subtotalBruto >= freeAbove ? 0 : feeCfg;
+    return {
+      items,
+      count,
+      subtotal,
+      subtotalBruto,
+      desconto,
+      desconto_pct: desconto ? (state.compraSite || {}).desconto_pct || 0 : 0,
+      fee,
+      total: subtotal + fee,
+      freeAbove,
+    };
   }
 
 
@@ -328,6 +349,9 @@
       chips.push(n === 1 ? '1 horário' : `${n} horários`);
     }
     if (state.payments?.length) chips.push(state.payments.map((p) => p.label).join(' · '));
+    // selo da compra pelo site (liga/desliga no painel): fica em primeiro
+    const cs = state.compraSite || {};
+    if (cs.ativo && cs.desconto_pct) chips.unshift(`✦ Compre pelo site e ganhe ${cs.desconto_pct}% de desconto`);
     el('heroChips').innerHTML = chips.map((c) => `<span class="chip-glass">${esc(c)}</span>`).join('');
 
     // chamada curta definida pela loja (ex.: "Encomendas até as 16h")
@@ -868,7 +892,9 @@
     el('headerCount').hidden = t.count === 0;
     el('headerCount').textContent = t.count;
     bar.classList.toggle('show', t.count > 0);
-    el('cartBarCount').textContent = `${t.count} ${t.count === 1 ? 'item' : 'itens'} · ${brl.format(t.subtotal / 100)}`;
+    el('cartBarCount').textContent = `${t.count} ${t.count === 1 ? 'item' : 'itens'} · ${brl.format(
+      (t.subtotalBruto || t.subtotal) / 100
+    )}`;
     el('cartBarTotal').textContent = brl.format(t.total / 100);
   }
 
@@ -952,7 +978,8 @@
         .join('') +
       (temEsgotado ? '<div class="cart-stock-warning" role="alert">Um ou mais produtos estão esgotados. Remova-os para continuar com o pedido.</div>' : '') +
       `<div style="margin-top:16px">
-        <div class="summary-line"><span>Subtotal</span><span>${brl.format(t.subtotal / 100)}</span></div>
+        <div class="summary-line"><span>Subtotal</span><span>${brl.format(t.subtotalBruto / 100)}</span></div>
+        ${linhaDescontoHtml(t)}
         <div class="summary-line"><span>Entrega</span><span>${t.fee ? brl.format(t.fee / 100) : 'Grátis'}</span></div>
         <div class="summary-line total"><span>Total</span><span>${brl.format(t.total / 100)}</span></div>
         ${freeRemainingHtml(t)}
@@ -997,6 +1024,12 @@
     el('drawerFoot')
       .querySelectorAll('[data-close]')
       .forEach((b) => b.addEventListener('click', closeDrawer));
+  }
+
+  /** Linha "Desconto (10%) −R$ X" quando a loja liga a compra pelo site. */
+  function linhaDescontoHtml(t) {
+    if (!t || !t.desconto) return '';
+    return `<div class="summary-line" style="color:#1e6b4f;font-weight:700"><span>Desconto (${t.desconto_pct}% comprando pelo site)</span><span>− ${brl.format(t.desconto / 100)}</span></div>`;
   }
 
   function freeRemainingHtml(t) {
@@ -1133,7 +1166,8 @@
                 )}</span></div>`
             )
             .join('')}
-          <div class="summary-line"><span>Subtotal</span><span>${brl.format(t.subtotal / 100)}</span></div>
+          <div class="summary-line"><span>Subtotal</span><span>${brl.format(t.subtotalBruto / 100)}</span></div>
+          ${linhaDescontoHtml(t)}
           <div class="summary-line" id="feeLine"><span>Taxa de entrega</span><span>${t.fee ? brl.format(t.fee / 100) : 'Grátis'}</span></div>
           <div class="summary-line total" id="totalLine"><span>Total</span><span>${brl.format(t.total / 100)}</span></div>
           ${freeRemainingHtml(t)}
@@ -1978,6 +2012,7 @@
     return JSON.stringify([
       (d.products || []).map((p) => [p.id, p.name, p.price_cents, p.active, p.in_stock, p.image_url, p.category, p.description, p.sort_order]),
       d.business, d.delivery, d.payments, d.accepting_orders, d.closed_message, d.store && d.store.segment,
+      d.compra_site,
     ]);
   }
 
@@ -1997,6 +2032,11 @@
       state.payments = data.payments;
       state.mpCartao = (data.pagamentos_online && data.pagamentos_online.cartao) || { disponivel: false, public_key: '' };
       state.checkoutModo = data.checkout_modo === 'online' ? 'online' : 'todos';
+      const cs = data.compra_site || {};
+      state.compraSite = {
+        ativo: cs.ativo === true && Number(cs.desconto_pct) > 0,
+        desconto_pct: Math.max(0, Math.min(90, Math.round(Number(cs.desconto_pct) || 0))),
+      };
       state.accepting = data.accepting_orders !== false;
       state.closedMessage = data.closed_message || '';
 
@@ -2040,6 +2080,11 @@
       state.payments = data.payments;
       state.mpCartao = (data.pagamentos_online && data.pagamentos_online.cartao) || { disponivel: false, public_key: '' };
       state.checkoutModo = data.checkout_modo === 'online' ? 'online' : 'todos';
+      const csIni = data.compra_site || {};
+      state.compraSite = {
+        ativo: csIni.ativo === true && Number(csIni.desconto_pct) > 0,
+        desconto_pct: Math.max(0, Math.min(90, Math.round(Number(csIni.desconto_pct) || 0))),
+      };
       state.accepting = data.accepting_orders !== false;
       state.closedMessage = data.closed_message || '';
 
