@@ -683,9 +683,14 @@ async function main() {
        ao mesmo tempo, o service worker continua podendo guardar a cópia que faz
        a loja abrir na hora quando o Render está acordando.
        (no-store não pode ser usado: ele impede essa cópia no celular.) */
-    // painel: código sempre na versão publicada (sem ?v= fixo apontando para JS velho)
+    /* Código sempre na versão publicada.
+       Vale para o PAINEL e para a VITRINE: sem isso a vitrine ficava com
+       <script src="/assets/menu.js"> sem ?v=, o service worker entregava o
+       arquivo do cache e o celular do cliente rodava o menu.js ANTIGO —
+       o desconto era salvo, a API devolvia certo, e o link não mostrava. */
+    html = trocarVersaoDosAssets(html);
+
     if (page === 'admin') {
-      html = trocarVersaoDosAssets(html);
 
       /* O card "Compre pelo site · desconto" é exclusivo da MDN Presents.
          Ele já sai do servidor VISÍVEL na MDN e ESCONDIDO nas outras lojas.
@@ -694,6 +699,22 @@ async function main() {
       if (store.slug !== 'mdn-presents') {
         html = html.replace('id="panelCompraSite"', 'id="panelCompraSite" hidden');
       }
+    }
+
+    /* VITRINE: selo "Compre pelo site e ganhe X% de desconto" já sai no HTML.
+       Não depende do menu.js estar atualizado no celular — que era exatamente
+       o que faltava: o desconto era salvo e a API devolvia certo, mas o
+       celular com o menu.js velho em cache nunca desenhava o selo. */
+    if (page !== 'admin') {
+      try {
+        const cfgCheckout = require('./src/db').getSetting(store.id, 'checkout', {}) || {};
+        const cs = cfgCheckout.compra_site || {};
+        const pct = Math.max(0, Math.min(90, Math.round(Number(cs.desconto_pct) || 0)));
+        if (cs.ativo === true && pct > 0) {
+          const selo = `<span class="chip-glass" id="seloCompreSite">✦ Compre pelo site e ganhe ${pct}% de desconto</span>`;
+          html = html.replace('<div class="hero-chips" id="heroChips"></div>', `<div class="hero-chips" id="heroChips">${selo}</div>`);
+        }
+      } catch {}
     }
 
     res.set('Cache-Control', 'no-cache, max-age=0, must-revalidate');
