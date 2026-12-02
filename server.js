@@ -663,10 +663,32 @@ async function main() {
         '<div class="hero-badge"><span class="dot"></span> <span id="heroBadge">Aberto hoje</span></div>',
         '<div class="hero-badge" id="heroBadgeWrap"><span class="dot"></span> <span id="heroBadge">Aberto hoje</span></div><div class="mdn-eyebrow">A ARTE DE PERFUMAR</div>'
       );
+      /* O texto de dentro do <p> já foi trocado pela frase da loja umas linhas
+         acima ("Marmitas caseiras, feitas no dia" não existe mais aqui), então
+         a âncora é o ID — antes a substituição falhava e o hero da MDN ficava
+         sem o botão, sem o subtítulo e, principalmente, sem o aviso de desconto. */
       html = html.replace(
-        '<p id="heroTagline">Marmitas caseiras, feitas no dia</p>',
-        '<p id="heroTagline" class="hero-tagline">Marmitas caseiras, feitas no dia</p><a href="#menuTitle" class="mdn-hero-cta" id="mdnHeroCta">ENCONTRE SUA FRAGRÂNCIA <span aria-hidden="true">→</span></a><div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>'
+        /<p id="heroTagline"[^>]*>([\s\S]*?)<\/p>/,
+        (_todo, frase) =>
+          `<p id="heroTagline" class="hero-tagline">${frase}</p><a href="#menuTitle" class="mdn-hero-cta" id="mdnHeroCta">ENCONTRE SUA FRAGRÂNCIA <span aria-hidden="true">→</span></a><div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>`
       );
+
+      /* AVISO DE DESCONTO — o `.hero-chips` da MDN fica com display:none no
+         mdn-store.css, então o selo que morava lá nunca aparecia na tela.
+         Este bloco tem classe própria e estilo garantido: aparece no topo
+         assim que o cliente abre o link. */
+      try {
+        const cfgCheckoutMdn = require('./src/db').getSetting(store.id, 'checkout', {}) || {};
+        const csMdn = cfgCheckoutMdn.compra_site || {};
+        const pctMdn = Math.max(0, Math.min(90, Math.round(Number(csMdn.desconto_pct) || 0)));
+        if (csMdn.ativo === true && pctMdn > 0) {
+          const aviso = `<div class="mdn-desconto-aviso" id="mdnDescontoAviso">✦ COMPRE PELO SITE E GANHE <strong>${pctMdn}%</strong> DE DESCONTO</div>`;
+          html = html.replace(
+            '<div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>',
+            `${aviso}<div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>`
+          );
+        }
+      } catch {}
     }
 
     // Visual clean/branco com detalhes mínimos rosa para Patroas Lanches.
