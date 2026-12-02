@@ -989,6 +989,153 @@
       navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(function () {});
     });
   }
+  // AUTOCURA: se este painel estiver rodando um JS antigo (cache do celular),
+  // recarrega UMA vez quando percebe que o servidor já está numa versão nova.
+  (function () {
+    try {
+      var CHAVE = 'ps-painel-versao';
+      var meta = document.querySelector('meta[name="ps-versao"]');
+      var atual = meta ? meta.getAttribute('content') : '';
+      if (!atual) return;
+      var guardada = localStorage.getItem(CHAVE) || '';
+      if (!guardada) return localStorage.setItem(CHAVE, atual);
+      if (guardada === atual) return;
+      if (sessionStorage.getItem(CHAVE) === atual) return localStorage.setItem(CHAVE, atual);
+      sessionStorage.setItem(CHAVE, atual);
+      localStorage.setItem(CHAVE, atual);
+      location.reload();
+    } catch (e) {}
+  })();
+</script>
+<script>
+  /* ==================================================================
+     COMPRE PELO SITE · DESCONTO  (exclusivo MDN Presents)
+     ------------------------------------------------------------------
+     Fica INLINE de propósito: o HTML do painel nunca é cacheado pelo
+     celular, então este card funciona mesmo que o /assets/admin.js
+     ainda esteja velho no aparelho do dono.
+     ================================================================== */
+  (function () {
+    var el = function (id) { return document.getElementById(id); };
+    var cfg = { ativo: false, desconto_pct: 10 };
+    var slug = '';
+    var carregado = false;
+
+    function pctValor() {
+      var bruto = Number(String((el('csPct') || {}).value || '').replace(',', '.'));
+      return Math.max(0, Math.min(90, Math.round(isFinite(bruto) ? bruto : 0)));
+    }
+    function brl(v) {
+      return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+    }
+    function atualizarPreview() {
+      var box = el('csPreview');
+      if (!box) return;
+      var pct = pctValor();
+      if (!(el('csAtivo') && el('csAtivo').checked)) {
+        box.innerHTML = '<strong>Desligado.</strong> O cliente compra como hoje (sem desconto pelo site).';
+        return;
+      }
+      if (!pct) {
+        box.innerHTML = 'Coloque uma porcentagem (ex.: <strong>10</strong>) para ativar o desconto.';
+        return;
+      }
+      var desc = pct;
+      box.innerHTML =
+        'Cliente vê: Subtotal ' + brl(100) + ' · <strong>Desconto (' + pct + '%) −' + brl(desc) +
+        '</strong> · Total ' + brl(100 - desc) +
+        '<br><span style="font-size:12px">Comprando pelo site o cliente paga ' + pct + '% menos.</span>';
+    }
+    function apiUrl(u) {
+      var m = location.pathname.match(/^\/l\/([a-z0-9-]+)/i);
+      var prefixo = m ? '/l/' + m[1] : '';
+      return prefixo && String(u).indexOf('/api/') === 0 ? prefixo + u : u;
+    }
+    function toastar(msg, tipo) {
+      var pilha = el('toasts');
+      if (!pilha) return alert(msg);
+      var d = document.createElement('div');
+      d.className = 'toast ' + (tipo || '');
+      d.textContent = msg;
+      pilha.appendChild(d);
+      setTimeout(function () {
+        d.style.opacity = '0';
+        d.style.transition = 'all .25s';
+        setTimeout(function () { d.remove(); }, 260);
+      }, 3200);
+    }
+    function desenhar(loja) {
+      var painel = el('panelCompraSite');
+      var ehMdn = String((loja && loja.slug) || slug || '').toLowerCase() === 'mdn-presents';
+      if (painel) painel.hidden = !ehMdn;
+      if (!ehMdn) return;
+      if (el('csAtivo')) el('csAtivo').checked = cfg.ativo === true;
+      if (el('csPct')) el('csPct').value = String(Number(cfg.desconto_pct) || 10);
+      atualizarPreview();
+    }
+    function carregar() {
+      fetch(apiUrl('/api/admin/settings'), { headers: { 'Content-Type': 'application/json' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (s) {
+          if (!s) return;
+          cfg = s.compra_site || cfg;
+          slug = (s.store && s.store.slug) || '';
+          carregado = true;
+          desenhar(s.store);
+        })
+        .catch(function () {});
+    }
+    function salvar() {
+      var ligado = !!(el('csAtivo') && el('csAtivo').checked);
+      var pct = pctValor();
+      if (ligado && (pct < 1 || pct > 90)) {
+        return toastar('Coloque uma porcentagem de desconto entre 1% e 90%.', 'err');
+      }
+      var btn = el('csSalvar');
+      if (btn) btn.disabled = true;
+      fetch(apiUrl('/api/admin/settings'), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ checkout: { compra_site: { ativo: ligado, desconto_pct: pct } } }),
+      })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (x) {
+          if (!x.ok) throw new Error((x.d && x.d.error) || 'Não foi possível salvar.');
+          cfg = { ativo: ligado && pct > 0, desconto_pct: pct };
+          toastar(ligado ? 'Salvo: compra pelo site com ' + pct + '% de desconto.' : 'Salvo: compra pelo site com desconto desligada.', 'ok');
+        })
+        .catch(function (e) { toastar(e.message, 'err'); })
+        .then(function () { if (btn) btn.disabled = false; });
+    }
+    function ligar() {
+      if (!el('panelCompraSite')) return;
+      if (el('csAtivo')) el('csAtivo').addEventListener('change', atualizarPreview);
+      if (el('csPct')) el('csPct').addEventListener('input', atualizarPreview);
+      var atalhos = document.querySelectorAll('[data-cs-pct]');
+      for (var i = 0; i < atalhos.length; i++) {
+        atalhos[i].addEventListener('click', function () {
+          if (el('csPct')) el('csPct').value = this.getAttribute('data-cs-pct');
+          if (el('csAtivo')) el('csAtivo').checked = true;
+          atualizarPreview();
+        });
+      }
+      if (el('csSalvar')) el('csSalvar').addEventListener('click', salvar);
+      carregar();
+      var abas = document.querySelectorAll('[data-view]');
+      for (var j = 0; j < abas.length; j++) {
+        abas[j].addEventListener('click', function () {
+          if (this.getAttribute('data-view') === 'config') setTimeout(carregar, 300);
+        });
+      }
+      var tentativas = 0;
+      var t = setInterval(function () {
+        if (carregado || tentativas++ > 20 || !el('panelCompraSite')) return clearInterval(t);
+        carregar();
+      }, 1500);
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligar);
+    else ligar();
+  })();
 </script>
 <script src="/suporte-painel.js?v=3"></script>
 </body>
