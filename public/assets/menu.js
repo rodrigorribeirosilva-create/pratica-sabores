@@ -352,6 +352,14 @@
     // selo da compra pelo site (liga/desliga no painel): fica em primeiro
     const cs = state.compraSite || {};
     if (cs.ativo && cs.desconto_pct) chips.unshift(`✦ Compre pelo site e ganhe ${cs.desconto_pct}% de desconto`);
+    /* O servidor já pode ter deixado o selo no HTML (para aparecer mesmo com
+       este arquivo desatualizado no celular). Se a config do cliente ainda não
+       chegou, NÃO apagamos o que veio do servidor. */
+    const seloServidor = el('seloCompreSite');
+    if (!state.menu) {
+      if (!seloServidor) el('heroChips').innerHTML = chips.map((c) => `<span class="chip-glass">${esc(c)}</span>`).join('');
+      return;
+    }
     el('heroChips').innerHTML = chips.map((c) => `<span class="chip-glass">${esc(c)}</span>`).join('');
 
     // chamada curta definida pela loja (ex.: "Encomendas até as 16h")
