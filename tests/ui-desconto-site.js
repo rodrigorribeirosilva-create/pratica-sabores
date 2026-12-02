@@ -116,11 +116,10 @@ const respostaJson = (obj, status = 200) =>
   await new Promise((r) => setTimeout(r, 250));
   ok(enviados[enviados.length - 1].checkout.compra_site.ativo === false, 'desligar envia ativo = false');
 
-  /* ---- outra loja: card escondido ---- */
-  console.log('\n— PAINEL de outra loja —');
-  const w2 = await abrirPainel('agel-doceria', { ativo: false, desconto_pct: 0 });
-  const painelAgel = w2.document.getElementById('panelCompraSite');
-  ok(!!painelAgel && painelAgel.hidden === true, 'Agel: card de desconto ESCONDIDO', painelAgel ? String(painelAgel.hidden) : 'sem card');
+  /* ---- quem esconde nas outras lojas é o SERVIDOR (ver e2e-desconto-site) ---- */
+  console.log('\n— decisão de mostrar/esconder —');
+  ok(!/<div class="panel" id="panelCompraSite" hidden>/.test(adminHtml), 'HTML neutro: o card já nasce visível');
+  ok(/store\.slug !== 'mdn-presents'/.test(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8')), 'servidor esconde o card fora da MDN (sem depender de JS)');
 
   /* ============================ B) VITRINE ============================ */
   console.log('\n— VITRINE (MDN com 10%) —');

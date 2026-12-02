@@ -684,7 +684,17 @@ async function main() {
        a loja abrir na hora quando o Render está acordando.
        (no-store não pode ser usado: ele impede essa cópia no celular.) */
     // painel: código sempre na versão publicada (sem ?v= fixo apontando para JS velho)
-    if (page === 'admin') html = trocarVersaoDosAssets(html);
+    if (page === 'admin') {
+      html = trocarVersaoDosAssets(html);
+
+      /* O card "Compre pelo site · desconto" é exclusivo da MDN Presents.
+         Ele já sai do servidor VISÍVEL na MDN e ESCONDIDO nas outras lojas.
+         Antes quem escondia era o JavaScript do painel — se o fetch falhasse
+         (ou demorasse), o card sumia justamente na loja que precisa dele. */
+      if (store.slug !== 'mdn-presents') {
+        html = html.replace('id="panelCompraSite"', 'id="panelCompraSite" hidden');
+      }
+    }
 
     res.set('Cache-Control', 'no-cache, max-age=0, must-revalidate');
     res.set('Expires', '0');
