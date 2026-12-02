@@ -160,6 +160,33 @@ const respostaJson = (obj, status = 200) =>
   ok(/− R\$ 2,90/.test(carrinho), 'desconto de R$ 2,90 em cima de R$ 29,00');
   ok(/Total\s*R\$ 26,10/.test(carrinho), 'total do carrinho R$ 26,10', (carrinho.match(/Total\s*R\$[^A-Z]*/) || [''])[0]);
   ok(/Subtotal\s*R\$ 29,00/.test(carrinho), 'subtotal cheio R$ 29,00 continua visível');
+  // faixa de economia + frete grátis calculado pelo valor CHEIO (não o descontado)
+  ok(/Você está economizando R\$ 2,90 comprando pelo site/.test(carrinho), 'faixa "você está economizando" no carrinho');
+  {
+    // preço alto: 1 un a R$ 249,90 com 15% e frete grátis acima de R$ 500
+    const alto = JSON.parse(JSON.stringify(MENU_MDN));
+    alto.products = [{ id: 901, name: 'Perfume caro', description: '', price_cents: 24990, image_url: '', category: 'Perfumes', sort_order: 1, in_stock: 1, opcoes: null }];
+    alto.categories = ['Perfumes'];
+    alto.delivery = { fee_cents: 0, free_above_cents: 50000, pickup_enabled: true, periods: [], periods_note: '' };
+    alto.compra_site = { ativo: true, desconto_pct: 15 };
+    const wa = novaPagina(menuHtml, 'https://loja.test/l/mdn-presents');
+    wa.IntersectionObserver = class { observe() {} unobserve() {} disconnect() {} };
+    wa.fetch = async (u) => (/\/api\/menu/.test(String(u)) ? respostaJson(alto) : respostaJson({ ok: true }));
+    wa.localStorage.setItem('ps_cart_v2_mdn-presents', JSON.stringify({ 901: 1 }));
+    wa.eval(menuJs);
+    await new Promise((r) => setTimeout(r, 400));
+    wa.document.getElementById('cartBarBtn').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const t2 = txt(wa.document.getElementById('drawerBody')).replace(/\u00a0/g, ' ');
+    ok(/Desconto \(15% comprando pelo site\)\s*−\s*R\$ 37,49/.test(t2), 'caso do print: desconto de R$ 37,49', (t2.match(/Desconto[^E]*/) || [''])[0]);
+    ok(/Total\s*R\$ 212,41/.test(t2), 'caso do print: total R$ 212,41', (t2.match(/Total[^💚]*/) || [''])[0]);
+    ok(/Você está economizando R\$ 37,49/.test(t2), 'caso do print: faixa de economia');
+    ok(
+      /Faltam R\$ 250,10/.test(t2),
+      'frete grátis olha o valor CHEIO (R$ 250,10, não R$ 287,59)',
+      (t2.match(/Faltam[^.]*\./) || t2.match(/ganhou entrega grátis/) || [''])[0]
+    );
+  }
 
   // vai para o checkout e confere o resumo
   const go = wm.document.querySelector('[data-go-checkout]');
