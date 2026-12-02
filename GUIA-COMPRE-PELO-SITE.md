@@ -47,6 +47,22 @@ O pedido guarda o **subtotal cheio** (preço de tabela) e o **total já com desc
 assim o histórico não perde a informação de quanto o cliente economizou.
 A resposta do pedido também traz `desconto_cents` e `desconto_pct`.
 
+## 3.1. Se o card não aparecer no celular
+
+O painel do celular guardava o código antigo em cache (o service worker servia
+`/assets/admin.js` primeiro do cache). Por isso o card foi movido para **dentro do
+HTML do painel**, que nunca é cacheado:
+
+- o card funciona **mesmo com o `admin.js` velho** no aparelho;
+- o `?v=` dos arquivos agora é **hash do conteúdo** — quando publicamos, o
+  navegador baixa a versão nova sozinha;
+- o painel **se recarrega uma vez** quando percebe versão nova;
+- a página do painel e os JS do painel passaram a vir **sempre da rede** no
+  service worker (`ps-shell-v6`).
+
+Se ainda assim no celular dele o card não aparecer: **fechar e abrir o painel**
+(ou puxar para atualizar) resolve — o HTML vem novo do servidor.
+
 ## 4. Onde está no código
 
 | Arquivo | O que faz |
@@ -54,8 +70,9 @@ A resposta do pedido também traz `desconto_cents` e `desconto_pct`.
 | `src/routes.public.js` | `configCompraSite()` / `calcularDesconto()`; abate no `POST /api/orders`; expõe `compra_site` no `/api/menu` |
 | `src/routes.admin.js` | `GET/PUT /api/admin/settings` — `checkout.compra_site` (mesclado, nunca sobrescreve `modo`); bloqueado fora da MDN |
 | `src/helpers.js` | linha de desconto na mensagem do WhatsApp |
-| `public/admin.html` | card `#panelCompraSite` (escondido por padrão) |
-| `public/assets/admin.js` | `renderCompraSite()`, prévia em R$, atalhos e `Salvar desconto` |
+| `public/admin.html` | card `#panelCompraSite` + **script inline** (carrega config, prévia em R$, atalhos e salva). Fica no HTML de propósito: imune ao cache do `/assets` |
+| `public/sw.js` | `ps-shell-v6`: painel e JS do painel sempre da rede |
+| `server.js` | `trocarVersaoDosAssets()` — troca `?v=2` fixo pelo hash do arquivo |
 | `public/assets/menu.js` | `state.compraSite`, `descontoDoSite()`, `totals()`, `linhaDescontoHtml()`, selo no topo |
 
 ## 5. Testes

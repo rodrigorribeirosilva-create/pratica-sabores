@@ -326,6 +326,39 @@ async function main() {
     return String(t || '').length * 17;
   }
 
+  /**
+   * Cache-busting automático: troca `?v=2` (fixo, nunca expirava) pelo hash do
+   * conteúdo de cada arquivo. Quando o painel publica JS/CSS novo, o navegador
+   * do dono baixa a versão nova na hora — sem precisar limpar cache.
+   */
+  const versaoAsset = (() => {
+    const cache = new Map();
+    return (rel) => {
+      if (cache.has(rel)) return cache.get(rel);
+      let v = APP_VERSAO;
+      try {
+        const p = require('path');
+        const fs = require('fs');
+        const crypto = require('crypto');
+        v = crypto.createHash('md5').update(fs.readFileSync(p.join(PUBLIC_DIR, rel))).digest('hex').slice(0, 8);
+      } catch {}
+      cache.set(rel, v);
+      return v;
+    };
+  })();
+
+  /** Reescreve os ?v= de <script>/<link> locais usando o hash do arquivo. */
+  function trocarVersaoDosAssets(html) {
+    return String(html).replace(/(src|href)="(\/assets\/[^"?#]+|\/[a-z0-9-]+\.js)(\?v=[^"]*)?"/gi, (todo, attr, url) => {
+      const rel = url.replace(/^\//, '');
+      let existe = false;
+      try {
+        existe = require('fs').existsSync(require('path').join(PUBLIC_DIR, rel));
+      } catch {}
+      return existe ? `${attr}="${url}?v=${versaoAsset(rel)}"` : todo;
+    });
+  }
+
   function renderStorePage(res, store, page) {
     // "Cardápio" x "Catálogo" é escolha DA LOJA (Configurações → Dados do negócio),
     // então a prévia do WhatsApp e o título seguem essa escolha, não o cadastro antigo.
@@ -650,6 +683,9 @@ async function main() {
        ao mesmo tempo, o service worker continua podendo guardar a cópia que faz
        a loja abrir na hora quando o Render está acordando.
        (no-store não pode ser usado: ele impede essa cópia no celular.) */
+    // painel: código sempre na versão publicada (sem ?v= fixo apontando para JS velho)
+    if (page === 'admin') html = trocarVersaoDosAssets(html);
+
     res.set('Cache-Control', 'no-cache, max-age=0, must-revalidate');
     res.set('Expires', '0');
     res.set('X-Painel-Versao', APP_VERSAO);

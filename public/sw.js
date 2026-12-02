@@ -9,7 +9,7 @@
  * aquela tela preta de "CARREGANDO APLICATIVO", o site abre na hora com a
  * cópia guardada e se atualiza sozinho em seguida.
  */
-const CACHE = 'ps-shell-v5'; // v5: atualiza o catálogo para exibir produtos esgotados corretamente
+const CACHE = 'ps-shell-v6'; // v6: painel e JS do painel sempre frescos (card novo não aparecia por cache velho)
 const CACHE_META = 'ps-loja-meta'; // cor e nome de cada loja (para a tela "Abrindo…")
 const LIMITE_REDE = 4000; // ms que esperamos o servidor responder
 
@@ -130,6 +130,32 @@ self.addEventListener('fetch', (e) => {
   // Nunca servir dado velho (preço, pedido, disponibilidade).
   if (url.pathname.includes('/api/') || url.pathname === '/healthz' || url.pathname === '/status') return;
   if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/master') || url.pathname.endsWith('/admin')) return;
+
+  /* -------- PAINEL (e o código dele): SEMPRE da rede --------
+   * O dono precisa ver na hora o que acabou de ser publicado (ex.: o card de
+   * desconto "compre pelo site"). Antes o /assets/* vinha do cache e o painel
+   * ficava rodando o JS antigo, escondendo recursos novos. Se a rede falhar,
+   * aí sim usamos a cópia guardada — nunca o contrário. */
+  const ehPainel = /^\/l\/[^/]+\/admin\/?$/.test(url.pathname) || url.pathname === '/painel';
+  const ehCodigoDoPainel = /^\/assets\/(admin|menu)\.js$/.test(url.pathname) || url.pathname.startsWith('/suporte-painel');
+  if (ehPainel || ehCodigoDoPainel) {
+    e.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE);
+        try {
+          const r = await comPrazo(req, LIMITE_REDE);
+          const corpo = await r.clone().text();
+          if (r.ok && !ehTelaDoRender(corpo)) {
+            cache.put(req, r.clone());
+            return r;
+          }
+        } catch {}
+        const guardada = await cache.match(req);
+        return guardada || new Response('', { status: 504 });
+      })()
+    );
+    return;
+  }
 
   /* -------- páginas: rede primeiro (4 s), cópia guardada como plano B -------- */
   if (req.mode === 'navigate') {

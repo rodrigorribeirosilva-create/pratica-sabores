@@ -50,92 +50,75 @@ const respostaJson = (obj, status = 200) =>
 
 (async () => {
   /* ============================ A) PAINEL ============================ */
-  console.log('\n— PAINEL (MDN Presents) —');
-  const enviados = [];
-  const adminHtml = fs
-    .readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8')
-    .replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/g, '');
+  console.log('\n— PAINEL MDN (card inline, SEM admin.js = simula cache velho) —');
+  const adminHtml = fs.readFileSync(path.join(ROOT, 'public/admin.html'), 'utf8');
   const adminJs = fs.readFileSync(path.join(ROOT, 'public/assets/admin.js'), 'utf8');
+  ok(!/renderCompraSite|panelCompraSite/.test(adminJs), 'card NÃO depende do admin.js (imune a cache velho)');
+  ok(/panelCompraSite/.test(adminHtml), 'card está no HTML do painel');
 
-  let w = novaPagina(adminHtml, 'https://loja.test/l/mdn-presents/admin');
-  w.alert = () => {};
-  w.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    const metodo = (opts.method || 'GET').toUpperCase();
-    if (/\/api\/admin\/session/.test(u)) return respostaJson({ logged: true, role: 'admin' });
-    if (/\/api\/menu/.test(u))
-      return respostaJson({ store: { slug: 'mdn-presents', segment: 'catalogo' }, business: { name: 'MDN Presents' }, products: [] });
-    if (/\/api\/admin\/settings/.test(u) && metodo === 'PUT') {
-      enviados.push(JSON.parse(opts.body || '{}'));
+  const enviados = [];
+
+  async function abrirPainel(slug, compraSite) {
+    // sem <script src>: só o inline do HTML roda
+    const html = adminHtml.replace(/<script[^>]*src="[^"]*"[^>]*><\/script>/g, '');
+    const w = novaPagina(html, `https://loja.test/l/${slug}/admin`);
+    w.scrollTo = () => {};
+    w.Intl = Intl;
+    w.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      const metodo = (opts.method || 'GET').toUpperCase();
+      if (/\/api\/admin\/settings/.test(u) && metodo === 'PUT') {
+        enviados.push(JSON.parse(opts.body || '{}'));
+        return respostaJson({ ok: true });
+      }
+      if (/\/api\/admin\/settings/.test(u))
+        return respostaJson({ store: { slug, name: 'MDN Presents' }, compra_site: compraSite });
       return respostaJson({ ok: true });
-    }
-    if (/\/api\/admin\/settings/.test(u))
-      return respostaJson({
-        store: { slug: 'mdn-presents', name: 'MDN Presents' },
-        business: {},
-        delivery: {},
-        payments: [],
-        checkout: { modo: 'todos' },
-        compra_site: { ativo: false, desconto_pct: 10 },
-        mercadopago: {},
-      });
-    if (/\/api\/admin\/products/.test(u)) return respostaJson([]);
-    if (/\/api\/admin\/orders/.test(u)) return respostaJson([]);
-    return respostaJson({ ok: true });
-  };
-  w.eval(adminJs);
-  await new Promise((r) => setTimeout(r, 400));
+    };
+    await new Promise((r) => setTimeout(r, 350));
+    return w;
+  }
 
+  let w = await abrirPainel('mdn-presents', { ativo: false, desconto_pct: 10 });
   const $ = (sel) => w.document.querySelector(sel);
   const ev = (node, tipo) => node.dispatchEvent(new w.Event(tipo, { bubbles: true }));
   const clicar = async (node) => {
     node.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 60));
+    await new Promise((r) => setTimeout(r, 80));
   };
 
-  ok(!!$('#panelCompraSite'), 'card "Compre pelo site · desconto" existe no painel');
+  ok(!!$('#panelCompraSite'), 'card existe no painel');
   ok(!$('#panelCompraSite').hidden, 'card VISÍVEL na MDN Presents');
   ok(!!$('#csAtivo') && !!$('#csPct'), 'tem liga/desliga e campo de %');
 
-  // atalhos
   await clicar($('[data-cs-pct="10"]'));
   ok($('#csPct').value === '10', 'atalho 10% preenche o campo', $('#csPct').value);
   ok($('#csAtivo').checked, 'atalho já liga o desconto');
   const prev = txt($('#csPreview'));
-  ok(/Desconto \(10%\).*R\$ 10,00/.test(prev), 'prévia mostra o desconto em R$ (10% de R$ 100)', prev.slice(0, 120));
-  ok(/Total R\$ 90,00/.test(prev), 'prévia mostra o total (R$ 90,00)', prev.slice(0, 160));
+  ok(/Desconto \(10%\).*R\$ 10,00/.test(prev), 'prévia mostra o desconto em R$ (10% de R$ 100)', prev.slice(0, 110));
+  ok(/Total R\$ 90,00/.test(prev), 'prévia mostra o total (R$ 90,00)', prev.slice(0, 140));
 
   await clicar($('[data-cs-pct="5"]'));
   ok(/Desconto \(5%\)/.test(txt($('#csPreview'))), 'trocar para 5% atualiza a prévia');
 
   await clicar($('[data-cs-pct="15"]'));
   await clicar($('#csSalvar'));
+  await new Promise((r) => setTimeout(r, 250));
   const salvo = enviados[enviados.length - 1];
   ok(!!salvo && salvo.checkout && salvo.checkout.compra_site, 'enviou checkout.compra_site');
   ok(salvo.checkout.compra_site.ativo === true, 'payload: ativo = true', JSON.stringify(salvo.checkout.compra_site));
   ok(Number(salvo.checkout.compra_site.desconto_pct) === 15, 'payload: 15%', JSON.stringify(salvo.checkout.compra_site));
+  ok(/Salvo: compra pelo site com 15%/.test(txt(w.document.getElementById('toasts'))), 'avisa que salvou');
 
   $('#csAtivo').checked = false;
   ev($('#csAtivo'), 'change');
   await clicar($('#csSalvar'));
-  const salvo2 = enviados[enviados.length - 1];
-  ok(salvo2.checkout.compra_site.ativo === false, 'desligar envia ativo = false', JSON.stringify(salvo2.checkout.compra_site));
+  await new Promise((r) => setTimeout(r, 250));
+  ok(enviados[enviados.length - 1].checkout.compra_site.ativo === false, 'desligar envia ativo = false');
 
   /* ---- outra loja: card escondido ---- */
-  console.log('\n— PAINEL (outra loja) —');
-  const w2 = novaPagina(adminHtml, 'https://loja.test/l/agel-doceria/admin');
-  w2.alert = () => {};
-  w2.fetch = async (url, opts = {}) => {
-    const u = String(url);
-    if (/\/api\/admin\/session/.test(u)) return respostaJson({ logged: true, role: 'admin' });
-    if (/\/api\/menu/.test(u)) return respostaJson({ store: { slug: 'agel-doceria', segment: 'food' }, business: { name: 'Agel Doceria' }, products: [] });
-    if (/\/api\/admin\/settings/.test(u))
-      return respostaJson({ store: { slug: 'agel-doceria', name: 'Agel Doceria' }, business: {}, delivery: {}, payments: [], compra_site: { ativo: false, desconto_pct: 0 }, mercadopago: {} });
-    if (/\/api\/admin\/(products|orders)/.test(u)) return respostaJson([]);
-    return respostaJson({ ok: true });
-  };
-  w2.eval(adminJs);
-  await new Promise((r) => setTimeout(r, 400));
+  console.log('\n— PAINEL de outra loja —');
+  const w2 = await abrirPainel('agel-doceria', { ativo: false, desconto_pct: 0 });
   const painelAgel = w2.document.getElementById('panelCompraSite');
   ok(!!painelAgel && painelAgel.hidden === true, 'Agel: card de desconto ESCONDIDO', painelAgel ? String(painelAgel.hidden) : 'sem card');
 
