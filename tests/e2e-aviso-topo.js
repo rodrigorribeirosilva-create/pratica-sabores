@@ -44,8 +44,39 @@ const ok = (c, m, extra = '') => { console.log(`${c ? '✅' : '❌'} ${m}${extra
     });
 
     html = await (await fetch(BASE + '/l/mdn-presents/')).text();
-    ok(/id="mdnDescontoAviso"/.test(html), 'aviso presente no HTML do link');
-    ok(/COMPRE PELO SITE E GANHE <strong>15%<\/strong> DE DESCONTO/.test(html), 'texto com a porcentagem certa', (html.match(/COMPRE PELO SITE[^<]*<strong>[^<]*<\/strong>[^<]*/) || [''])[0]);
+    ok(/id="mdnDescontoAviso"/.test(html), 'faixa de desconto presente no HTML do link');
+    ok(/COMPRE PELO SITE E GANHE <b>15%<\/b> DE DESCONTO/.test(html), 'texto com a porcentagem certa', (html.match(/COMPRE PELO SITE[^<]*<b>[^<]*<\/b>[^<]*/) || [''])[0]);
+    // a faixa tem que sair FORA do hero (o hero-card é flex + overflow:hidden,
+    // então "de fora a fora" só funciona solta entre o </header> e o <main>)
+    const posFaixa = html.indexOf('id="mdnDescontoAviso"');
+    const posMain = html.search(/<main\b/i);
+    const posHero = html.search(/class="hero-card"/);
+    ok(posFaixa > -1 && posFaixa < posMain, 'faixa fica ACIMA do conteudo (antes do <main>)', `faixa@${posFaixa} main@${posMain}`);
+    ok(posFaixa > -1 && (posHero === -1 || posFaixa < posHero), 'faixa fica acima do logo/hero (aparece ao abrir)', `faixa@${posFaixa} hero@${posHero}`);
+    ok(/<\.mdn-faixa-desconto\{[^}]*display:block/.test(html.replace(/\s+/g, '')) || /display:block;width:100%/.test(html.replace(/\s+/g, '')), 'estilo inline de fora a fora (display:block + width:100%)');
+    ok(/<style>/.test(html.slice(Math.max(0, posFaixa - 1200), posFaixa)), 'estilo vai inline junto da faixa (nao depende do CSS em cache)');
+
+    // ---------- muda no painel → faixa muda sem deploy ----------
+    await fetch(BASE + '/l/mdn-presents/api/admin/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ checkout: { compra_site: { ativo: true, desconto_pct: 10 } } }),
+    });
+    const html10 = await (await fetch(BASE + '/l/mdn-presents/')).text();
+    ok(/GANHE <b>10%<\/b> DE DESCONTO/.test(html10), 'mudou para 10% no painel → faixa mostra 10%');
+    ok(!/GANHE <b>15%<\/b>/.test(html10), 'porcentagem antiga (15%) nao fica na faixa');
+
+    await fetch(BASE + '/l/mdn-presents/api/admin/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ checkout: { compra_site: { ativo: false, desconto_pct: 10 } } }),
+    });
+    const htmlOff = await (await fetch(BASE + '/l/mdn-presents/')).text();
+    ok(!/mdnDescontoAviso/.test(htmlOff), 'desligou no painel → faixa desaparece');
+
+    // religa 15% para os testes visuais abaixo
+    await fetch(BASE + '/l/mdn-presents/api/admin/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json', Cookie: ck },
+      body: JSON.stringify({ checkout: { compra_site: { ativo: true, desconto_pct: 15 } } }),
+    });
 
     // ---------- aparece na TELA (não pode estar escondido por CSS) ----------
     const vc = new VirtualConsole(); vc.on('jsdomError', () => {});
@@ -59,16 +90,15 @@ const ok = (c, m, extra = '') => { console.log(`${c ? '✅' : '❌'} ${m}${extra
     await new Promise(x => setTimeout(x, 200));
 
     const aviso = w.document.getElementById('mdnDescontoAviso');
-    ok(!!aviso, 'elemento do aviso existe no DOM');
-    // o CSS da loja define display:inline-block; sem a regra ele cairia em display:none por herança do hero-chips
+    ok(!!aviso, 'elemento da faixa existe no DOM');
+    ok(!!aviso && aviso.closest('.hero-card, .hero-chips') === null, 'faixa NAO esta dentro do hero (nao herda display:none dos chips)');
     const css = fs.readFileSync(path.join(ROOT, 'public/assets/mdn-store.css'), 'utf8');
-    ok(/body\.mdn-visual \.mdn-desconto-aviso\{[^}]*display:inline-block/.test(css), 'CSS garante display visível (não herda o display:none dos chips)');
-    ok(!/\.mdn-desconto-aviso\{[^}]*display:none/.test(css), 'nenhuma regra esconde o aviso');
+    ok(!/\.mdn-faixa-desconto\{[^}]*display:none/.test(css) && !/mdn-desconto-aviso\{[^}]*display:none/.test(css), 'nenhuma regra do CSS esconde a faixa');
 
     // ---------- outra loja não recebe ----------
     await fetch(BASE + '/api/master/stores', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: mck }, body: JSON.stringify({ name: 'Agel Doceria', slug: 'agel-doceria', password: 'agel2026', whatsapp: '5548999999999', segment: 'catalogo', withSeedProducts: false }) });
     const htmlAgel = await (await fetch(BASE + '/l/agel-doceria/')).text();
-    ok(!/mdnDescontoAviso/.test(htmlAgel), 'outra loja não ganha o aviso');
+    ok(!/mdnDescontoAviso/.test(htmlAgel) && !/COMPRE PELO SITE E GANHE/.test(htmlAgel), 'outra loja não ganha a faixa');
 
     console.log(`\n${falhas ? `❌ ${falhas} falha(s)` : '✅ tudo certo'}`);
     process.exitCode = falhas ? 1 : 0;
