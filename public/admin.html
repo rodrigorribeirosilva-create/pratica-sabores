@@ -562,7 +562,7 @@
         </div>
 
         <!-- compre pelo site com desconto (exclusivo MDN Presents) -->
-        <div class="panel" id="panelCompraSite" hidden>
+        <div class="panel" id="panelCompraSite">
           <div class="panel-head">
             <h3>Compre pelo site · desconto</h3>
             <p>Ligue a compra pelo site e escolha a porcentagem de desconto que o cliente ganha ao
@@ -1064,11 +1064,15 @@
         setTimeout(function () { d.remove(); }, 260);
       }, 3200);
     }
-    function desenhar(loja) {
-      var painel = el('panelCompraSite');
-      var ehMdn = String((loja && loja.slug) || slug || '').toLowerCase() === 'mdn-presents';
-      if (painel) painel.hidden = !ehMdn;
-      if (!ehMdn) return;
+    /**
+     * Preenche o card com o que está salvo.
+     * NÃO decide se mostra ou esconde: quem decide é o SERVIDOR, que já entrega
+     * o painel com o card escondido nas lojas que não são a MDN Presents.
+     * (Antes o JS escondia o card quando o fetch falhava ou demorava — era por
+     * isso que ele "não aparecia" no celular do dono.)
+     */
+    function desenhar() {
+      if (!el('panelCompraSite')) return;
       if (el('csAtivo')) el('csAtivo').checked = cfg.ativo === true;
       if (el('csPct')) el('csPct').value = String(Number(cfg.desconto_pct) || 10);
       atualizarPreview();
@@ -1081,7 +1085,7 @@
           cfg = s.compra_site || cfg;
           slug = (s.store && s.store.slug) || '';
           carregado = true;
-          desenhar(s.store);
+          desenhar();
         })
         .catch(function () {});
     }

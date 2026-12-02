@@ -237,6 +237,14 @@ async function produto(loja, dados) {
     corpo = await resp.json().catch(() => ({}));
     ok(Number(corpo.order.total_cents) === 20000 && Number(corpo.order.desconto_cents) === 0, 'desligado: total cheio R$ 200,00', `${corpo.order.total_cents}/${corpo.order.desconto_cents}`);
 
+    // card visível no HTML do painel da MDN (sem depender de JS/sessão)
+    const htmlMdn = await (await fetch(`${BASE}/l/mdn-presents/admin`)).text();
+    ok(
+      /<div class="panel" id="panelCompraSite">/.test(htmlMdn),
+      'painel da MDN já vem com o card VISÍVEL no HTML (sem JS)',
+      (htmlMdn.match(/<div class="panel" id="panelCompraSite"[^>]*>/) || [''])[0]
+    );
+
     // ---------- OUTRA LOJA ----------
     console.log('\n— OUTRA LOJA (Agel Doceria) —');
     r = await criarLoja(master, 'Agel Doceria', 'agel-doceria', 'agel2026');
@@ -255,6 +263,13 @@ async function produto(loja, dados) {
 
     let menuAgel = await (await fetch(`${BASE}/l/agel-doceria/api/menu`)).json();
     ok(menuAgel.compra_site && menuAgel.compra_site.ativo === false, 'Agel: /api/menu sem desconto', JSON.stringify(menuAgel.compra_site));
+
+    const htmlAgel = await (await fetch(`${BASE}/l/agel-doceria/admin`)).text();
+    ok(
+      /<div class="panel" id="panelCompraSite" hidden>/.test(htmlAgel),
+      'painel da Agel vem com o card ESCONDIDO pelo servidor',
+      (htmlAgel.match(/<div class="panel" id="panelCompraSite"[^>]*>/) || [''])[0]
+    );
 
     const prodAgel = await produto(agel, { slug: 'agel-doceria', nome: 'Caixa de docinhos', preco: 50 });
     resp = await pedir('agel-doceria', prodAgel.id, 1);
