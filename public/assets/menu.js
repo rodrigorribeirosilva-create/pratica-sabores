@@ -990,6 +990,7 @@
         ${linhaDescontoHtml(t)}
         <div class="summary-line"><span>Entrega</span><span>${t.fee ? brl.format(t.fee / 100) : 'Grátis'}</span></div>
         <div class="summary-line total"><span>Total</span><span>${brl.format(t.total / 100)}</span></div>
+        ${economiaHtml(t)}
         ${freeRemainingHtml(t)}
       </div>`;
 
@@ -1034,6 +1035,14 @@
       .forEach((b) => b.addEventListener('click', closeDrawer));
   }
 
+  /** Faixa verde "Você está economizando R$ X comprando pelo site". */
+  function economiaHtml(t) {
+    if (!t || !t.desconto) return '';
+    return `<div class="free-hint" style="background:rgba(30,107,79,.10);color:#1e6b4f;font-weight:800">💚 Você está economizando ${brl.format(
+      t.desconto / 100
+    )} comprando pelo site</div>`;
+  }
+
   /** Linha "Desconto (10%) −R$ X" quando a loja liga a compra pelo site. */
   function linhaDescontoHtml(t) {
     if (!t || !t.desconto) return '';
@@ -1042,8 +1051,12 @@
 
   function freeRemainingHtml(t) {
     if (!t.freeAbove) return '';
-    if (t.subtotal >= t.freeAbove) return `<div class="free-hint">🎉 Você ganhou entrega grátis!</div>`;
-    const falta = (t.freeAbove - t.subtotal) / 100;
+    /* A faixa olha o valor CHEIO do subtotal (sem desconto) — é assim que o
+       servidor calcula o frete. Usar o valor descontado fazia o cliente ver
+       "faltam R$ 287,59" mesmo já estando na faixa de entrega grátis. */
+    const base = t.subtotalBruto != null ? t.subtotalBruto : t.subtotal;
+    if (base >= t.freeAbove) return `<div class="free-hint">🎉 Você ganhou entrega grátis!</div>`;
+    const falta = (t.freeAbove - base) / 100;
     return `<div class="free-hint">Faltam ${brl.format(falta)} para ganhar entrega grátis.</div>`;
   }
 
@@ -1178,6 +1191,7 @@
           ${linhaDescontoHtml(t)}
           <div class="summary-line" id="feeLine"><span>Taxa de entrega</span><span>${t.fee ? brl.format(t.fee / 100) : 'Grátis'}</span></div>
           <div class="summary-line total" id="totalLine"><span>Total</span><span>${brl.format(t.total / 100)}</span></div>
+          ${economiaHtml(t)}
           ${freeRemainingHtml(t)}
         </div>
       </form>`;
