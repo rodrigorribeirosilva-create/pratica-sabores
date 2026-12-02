@@ -682,7 +682,21 @@ async function main() {
         const csMdn = cfgCheckoutMdn.compra_site || {};
         const pctMdn = Math.max(0, Math.min(90, Math.round(Number(csMdn.desconto_pct) || 0)));
         if (csMdn.ativo === true && pctMdn > 0) {
-          const aviso = `<div class="mdn-desconto-aviso" id="mdnDescontoAviso">✦ COMPRE PELO SITE E GANHE <strong>${pctMdn}%</strong> DE DESCONTO</div>`;
+          /* O estilo vai INLINE junto do elemento. Motivo: o service worker
+             guarda /assets/*.css no celular (cache-first), então uma cliente
+             que já tinha aberto a loja continuaria com o CSS antigo — sem
+             estilo do aviso — mesmo depois do deploy. Inline não tem cache. */
+          const estiloAviso =
+            '<style>' +
+            '.mdn-desconto-aviso{display:inline-block;margin:22px auto 0;' +
+            'padding:10px 22px;border:1px solid #c9a227;' +
+            'background:linear-gradient(180deg,#fffdf7,#fdf6e6);color:#8f7148;' +
+            'font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;' +
+            'line-height:1.6;font-family:Montserrat,system-ui,sans-serif}' +
+            '.mdn-desconto-aviso strong{color:#1f1b18;font-size:13px}' +
+            '@media(max-width:640px){.mdn-desconto-aviso{font-size:10px;padding:9px 14px;letter-spacing:.1em;margin:18px auto 0}}' +
+            '</style>';
+          const aviso = `${estiloAviso}<div class="mdn-desconto-aviso" id="mdnDescontoAviso">✦ COMPRE PELO SITE E GANHE <strong>${pctMdn}%</strong> DE DESCONTO</div>`;
           html = html.replace(
             '<div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>',
             `${aviso}<div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>`
