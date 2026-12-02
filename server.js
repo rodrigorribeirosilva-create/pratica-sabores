@@ -673,34 +673,47 @@ async function main() {
           `<p id="heroTagline" class="hero-tagline">${frase}</p><a href="#menuTitle" class="mdn-hero-cta" id="mdnHeroCta">ENCONTRE SUA FRAGRÂNCIA <span aria-hidden="true">→</span></a><div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>`
       );
 
-      /* AVISO DE DESCONTO — o `.hero-chips` da MDN fica com display:none no
-         mdn-store.css, então o selo que morava lá nunca aparecia na tela.
-         Este bloco tem classe própria e estilo garantido: aparece no topo
-         assim que o cliente abre o link. */
+      /* FAIXA DE DESCONTO — de fora a fora, logo abaixo do cabeçalho e ANTES
+         do logo, para o cliente ver na hora que abre o link.
+
+         Por que aqui e não dentro do hero: o `.hero-card` tem
+         `overflow:hidden` e `display:flex`, então uma faixa "de fora a fora"
+         ficaria presa dentro do cartão. Solta na página, entre o
+         </header> e o <main>, ela ocupa a largura toda e não briga com o
+         layout do hero.
+
+         O texto vem do painel (Configurações › Compra pelo site). Como é
+         gerado no servidor a cada abertura do link, mudar a % no painel
+         muda a faixa no próximo carregamento — sem deploy.
+
+         O estilo vai INLINE junto do elemento: o service worker guarda
+         /assets/*.css no celular com cache-first, então um CSS externo
+         deixaria clientes antigos com a faixa sem estilo. */
       try {
         const cfgCheckoutMdn = require('./src/db').getSetting(store.id, 'checkout', {}) || {};
         const csMdn = cfgCheckoutMdn.compra_site || {};
         const pctMdn = Math.max(0, Math.min(90, Math.round(Number(csMdn.desconto_pct) || 0)));
         if (csMdn.ativo === true && pctMdn > 0) {
-          /* O estilo vai INLINE junto do elemento. Motivo: o service worker
-             guarda /assets/*.css no celular (cache-first), então uma cliente
-             que já tinha aberto a loja continuaria com o CSS antigo — sem
-             estilo do aviso — mesmo depois do deploy. Inline não tem cache. */
-          const estiloAviso =
+          const faixa =
             '<style>' +
-            '.mdn-desconto-aviso{display:inline-block;margin:22px auto 0;' +
-            'padding:10px 22px;border:1px solid #c9a227;' +
-            'background:linear-gradient(180deg,#fffdf7,#fdf6e6);color:#8f7148;' +
-            'font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;' +
-            'line-height:1.6;font-family:Montserrat,system-ui,sans-serif}' +
-            '.mdn-desconto-aviso strong{color:#1f1b18;font-size:13px}' +
-            '@media(max-width:640px){.mdn-desconto-aviso{font-size:10px;padding:9px 14px;letter-spacing:.1em;margin:18px auto 0}}' +
-            '</style>';
-          const aviso = `${estiloAviso}<div class="mdn-desconto-aviso" id="mdnDescontoAviso">✦ COMPRE PELO SITE E GANHE <strong>${pctMdn}%</strong> DE DESCONTO</div>`;
-          html = html.replace(
-            '<div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>',
-            `${aviso}<div class="mdn-hero-sub">✦ ESCOLHIDOS PARA ENCANTAR ✦</div>`
-          );
+            '.mdn-faixa-desconto{display:block;width:100%;' +
+            'background:linear-gradient(90deg,#fdf6e6,#fffdf7 50%,#fdf6e6);' +
+            'border-bottom:1px solid #e6d3a3;color:#6d5329;' +
+            'font-family:Montserrat,system-ui,sans-serif;text-align:center;' +
+            'font-size:12.5px;font-weight:600;letter-spacing:.06em;' +
+            'line-height:1.45;padding:11px 14px;box-sizing:border-box}' +
+            '.mdn-faixa-desconto b{font-weight:800;color:#1f1b18;font-size:14px}' +
+            '@media(max-width:640px){.mdn-faixa-desconto{font-size:11.5px;padding:10px 12px;letter-spacing:.03em}' +
+            '.mdn-faixa-desconto b{font-size:13px}}' +
+            '</style>' +
+            `<div class="mdn-faixa-desconto" id="mdnDescontoAviso" role="status">` +
+            `✦ COMPRE PELO SITE E GANHE <b>${pctMdn}%</b> DE DESCONTO` +
+            `</div>`;
+          if (html.includes('</header>')) {
+            html = html.replace('</header>', `</header>\n${faixa}`);
+          } else {
+            html = html.replace(/<main\b/i, `${faixa}<main`);
+          }
         }
       } catch {}
     }
