@@ -452,26 +452,26 @@ router.put('/settings', requireAuth, (req, res) => {
         active: p.active !== false,
       }))
       .filter((p) => p.label);
-    // AGEO: o formulário envia valores em reais (texto), mas ao abrir/fechar
+    // Nestas lojas, o formulário envia valores em reais (texto), mas ao abrir/fechar
     // pedidos o painel reenvia números já armazenados em centavos. Não os
     // multiplique por 100 outra vez; preserve também campos não enviados.
-    const ehAgeo = req.store.slug === 'ageo-confeitaria';
-    const entregaAtual = ehAgeo ? (getSetting(id, 'delivery', {}) || {}) : {};
+    const preservaCentavos = ['ageo-confeitaria', 'pratica-sabores'].includes(req.store.slug);
+    const entregaAtual = preservaCentavos ? (getSetting(id, 'delivery', {}) || {}) : {};
     const centavosEntrega = (campo) => {
       const valor = d[campo];
-      if (ehAgeo && valor === undefined) return Number(entregaAtual[campo] || 0);
-      if (ehAgeo && typeof valor === 'number') return Number.isFinite(valor) ? Math.round(valor) : 0;
+      if (preservaCentavos && valor === undefined) return Number(entregaAtual[campo] || 0);
+      if (preservaCentavos && typeof valor === 'number') return Number.isFinite(valor) ? Math.round(valor) : 0;
       return parseMoneyToCents(valor);
     };
     setSetting(id, 'delivery', {
       ...entregaAtual,
       fee_cents: centavosEntrega('fee_cents'),
       free_above_cents: centavosEntrega('free_above_cents'),
-      pickup_enabled: ehAgeo && d.pickup_enabled === undefined ? entregaAtual.pickup_enabled !== false : d.pickup_enabled !== false,
-      accepting_orders: ehAgeo && d.accepting_orders === undefined ? entregaAtual.accepting_orders !== false : d.accepting_orders !== false,
-      closed_message: ehAgeo && d.closed_message === undefined ? String(entregaAtual.closed_message || '') : String(d.closed_message || '').trim().slice(0, 160),
-      periods: ehAgeo && d.periods === undefined ? (entregaAtual.periods || []) : periods,
-      periods_note: ehAgeo && d.periods_note === undefined ? String(entregaAtual.periods_note || '') : String(d.periods_note || '').trim().slice(0, 160),
+      pickup_enabled: preservaCentavos && d.pickup_enabled === undefined ? entregaAtual.pickup_enabled !== false : d.pickup_enabled !== false,
+      accepting_orders: preservaCentavos && d.accepting_orders === undefined ? entregaAtual.accepting_orders !== false : d.accepting_orders !== false,
+      closed_message: preservaCentavos && d.closed_message === undefined ? String(entregaAtual.closed_message || '') : String(d.closed_message || '').trim().slice(0, 160),
+      periods: preservaCentavos && d.periods === undefined ? (entregaAtual.periods || []) : periods,
+      periods_note: preservaCentavos && d.periods_note === undefined ? String(entregaAtual.periods_note || '') : String(d.periods_note || '').trim().slice(0, 160),
     });
   }
 
