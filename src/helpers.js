@@ -71,6 +71,7 @@ function formatDateTimeBR(sqliteDate) {
 
 /** Mensagem organizada que vai para o WhatsApp do vendedor */
 function buildWhatsappMessage({ business, order, items, deliveryLabel, desconto = null }) {
+  const comb = require('./paulista-marmitas').valoresACombinar(items, order, brl);
   const lines = [];
   lines.push(`*NOVO PEDIDO — ${business.name}*`);
   lines.push(`Pedido: *${order.code}*`);
@@ -78,19 +79,19 @@ function buildWhatsappMessage({ business, order, items, deliveryLabel, desconto 
   lines.push('');
   lines.push('*ITENS*');
   for (const it of items) {
-    lines.push(`• ${it.qty}x ${it.name} — ${brl(it.price_cents * it.qty)}`);
+    lines.push(`• ${it.qty}x ${it.name} — ${it.a_combinar ? 'a combinar' : brl(it.price_cents * it.qty)}`);
   }
   lines.push('');
-  lines.push(`Subtotal: ${brl(order.subtotal_cents)}`);
+  lines.push(`Subtotal: ${comb ? comb.subtotal : brl(order.subtotal_cents)}`);
   if (desconto && Number(desconto.cents) > 0) {
     lines.push(`Desconto (${Number(desconto.pct) || 0}% comprando pelo site): -${brl(desconto.cents)}`);
   }
   lines.push(
     order.fulfillment === 'pickup'
       ? 'Retirada no local: grátis'
-      : `Taxa de entrega: ${order.fee_cents === 0 ? 'grátis' : brl(order.fee_cents)}`
+      : `Taxa de entrega: ${comb && comb.entrega ? 'a combinar' : order.fee_cents === 0 ? 'grátis' : brl(order.fee_cents)}`
   );
-  lines.push(`*Total: ${brl(order.total_cents)}*`);
+  lines.push(`*Total: ${comb ? comb.total : brl(order.total_cents)}*`);
   lines.push('');
   const quando = deliveryLabel || order.period || '';
   lines.push(

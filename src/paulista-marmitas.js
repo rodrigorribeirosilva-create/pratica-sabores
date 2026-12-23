@@ -113,4 +113,30 @@ function aplicar({ db, getSetting, setSetting }) {
   return true;
 }
 
-module.exports = { SLUG, aplicar };
+/* ---------------------- pedido com valor a combinar ----------------------
+ * Item sem preço entra no pedido com a marca `a_combinar`. A entrega só é
+ * grátis nos bairros do cartão; nos outros, o 1º item leva `taxa_a_combinar`.
+ * As marcas ficam no próprio pedido: pedidos das outras lojas não têm nenhuma
+ * e continuam sendo mostrados como sempre. */
+const semAcento = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const entregaGratis = (bairro) => /canasvieira|cachoeira/.test(semAcento(bairro));
+
+function marcarPendencias(itens, { fulfillment, neighborhood, taxaCents }) {
+  for (const i of itens) if (!i.price_cents) i.a_combinar = true;
+  if (fulfillment === 'delivery' && !taxaCents && !entregaGratis(neighborhood)) itens[0].taxa_a_combinar = true;
+}
+
+/** Textos dos valores do pedido; devolve null quando não há nada a combinar. */
+function valoresACombinar(itens, pedido, brl) {
+  const faltaItem = (itens || []).some((i) => i.a_combinar);
+  const faltaTaxa = (itens || []).some((i) => i.taxa_a_combinar);
+  if (!faltaItem && !faltaTaxa) return null;
+  const texto = (cents) => (cents > 0 ? `${brl(cents)} + a combinar` : 'A combinar');
+  return {
+    subtotal: faltaItem ? texto(pedido.subtotal_cents) : brl(pedido.subtotal_cents),
+    entrega: faltaTaxa ? 'A combinar' : '',
+    total: texto(pedido.total_cents),
+  };
+}
+
+module.exports = { SLUG, aplicar, marcarPendencias, valoresACombinar };

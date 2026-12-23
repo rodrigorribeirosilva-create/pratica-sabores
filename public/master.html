@@ -146,6 +146,13 @@
   .ok-box { background: #e8f5ec; border: 1px solid #b9e0c6; color: #14532d; border-radius: 12px; padding: 14px; margin-bottom: 14px; font-size: 13.5px; }
   .ok-box strong { display: block; margin-bottom: 4px; }
   .hash { display: block; font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; background: #f2f4ef; border-radius: 8px; padding: 7px; margin-top: 6px; word-break: break-all; color: #3b423a; }
+  .end-linha { display: flex; align-items: stretch; border: 1.5px solid #d9dfd5; border-radius: 12px; overflow: hidden; background: #fbfcf9; }
+  .end-linha:focus-within { border-color: var(--green); }
+  .end-linha input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 13px 0 13px 14px; font-size: 16px; font-family: inherit; }
+  .end-linha span { display: flex; align-items: center; padding: 0 12px 0 2px; font-size: 14px; color: #5a6157; white-space: nowrap; }
+  .end-passos { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.65; color: #3b423a; }
+  .end-passos li { margin-bottom: 10px; }
+  .end-passos code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; background: #f2f4ef; border-radius: 6px; padding: 2px 6px; word-break: break-all; }
   @media (min-width: 700px) { .modal-backdrop { align-items: center; } .modal { border-radius: 20px; } }
 
   .mes-card { border: 1px solid var(--line, #e7e3d8); border-radius: 14px; padding: 14px; margin-bottom: 12px; background: #fff; }
@@ -587,6 +594,17 @@
         <a class="btn" id="contratoPdfAbrirPagina" target="_blank" rel="noopener">Ver página do contrato</a>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ---------------- endereço curto da loja ---------------- -->
+<div class="modal-backdrop" id="enderecoModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="enderecoTitulo">
+    <div class="modal-head">
+      <h3 id="enderecoTitulo">Endereço curto</h3>
+      <button class="icon-btn" id="enderecoFechar" aria-label="Fechar">✕</button>
+    </div>
+    <div class="modal-body" id="enderecoBody"></div>
   </div>
 </div>
 
@@ -1230,8 +1248,7 @@
       const plural = (r) => (r === 'item' ? 'itens' : r === 'serviço' ? 'serviços' : r === 'produto' ? 'produtos' : r + 's');
       const itensRotulo = ehServ ? 'serviços' : plural(s.rotulo_item || 'produto');
       const pedidosRotulo = ehServ ? 'agendamentos' : 'pedidos';
-      const menuUrl = location.origin + s.menu_path;
-      const adminUrl = location.origin + s.admin_path;
+      const menuUrl = linkDaLoja(s);
       const initials = esc((s.name || '?').slice(0, 2).toUpperCase());
       return `
       <div class="store ${s.active ? '' : 'off'}" data-store="${s.id}">
@@ -1267,6 +1284,7 @@
                 ? '<span class="pill warn">cartão online desligado</span>'
                 : '<span class="pill warn">cartão online sem chaves</span>'
             }
+            ${s.endereco && s.endereco.dominio && !s.endereco.ok ? '<span class="pill warn">endereço curto pendente</span>' : ''}
             ${s.must_change ? '<span class="pill warn">senha ainda é a inicial</span>' : ''}
             ${s.whatsapp ? `<span class="pill">${esc(s.whatsapp)}</span>` : '<span class="pill bad">sem WhatsApp</span>'}
           </div>
@@ -1280,11 +1298,12 @@
         <div class="actions">
           <button class="btn btn-sm entrar" data-act="entrar" title="Abrir o painel desta loja já logado, sem digitar a senha do cliente">Entrar no painel agora</button>
           <button class="btn btn-sm main" data-act="copy-menu">${ehServ ? 'Copiar link de agendamento' : `Copiar link do ${palavra}`}</button>
-          <a class="btn btn-sm" href="${esc(s.menu_path)}" target="_blank" rel="noopener">${ehServ ? 'Ver página de agendamento' : `Ver ${palavra}`}</a>
+          <a class="btn btn-sm" href="${esc(s.site_url || s.menu_path)}" target="_blank" rel="noopener">${ehServ ? 'Ver página de agendamento' : `Ver ${palavra}`}</a>
           <a class="btn btn-sm" href="${esc(s.admin_path)}" target="_blank" rel="noopener">${ehServ ? 'Abrir painel de serviços' : 'Abrir painel'}</a>
           <button class="btn btn-sm" data-act="share">${ehServ ? 'Mandar link de agendamento' : `Mandar ${palavra} ao cliente`}</button>
           <button class="btn btn-sm muted" data-act="share-owner">Mandar acesso do painel (link + senha)</button>
           <button class="btn btn-sm muted" data-act="contrato">Contrato de mensalidade</button>
+          <button class="btn btn-sm muted" data-act="endereco">Endereço curto (subdomínio)</button>
           <div class="sep"></div>
           <button class="btn btn-sm muted" data-act="copy-admin">Copiar link do painel</button>
           <button class="btn btn-sm muted" data-act="reset">Redefinir senha</button>
@@ -1338,11 +1357,15 @@
         }
         if (act === 'copy-menu') {
           return copy(
-            location.origin + store.menu_path + linkNovo(),
+            linkDaLoja(store) + linkNovo(),
             store.segment === 'servicos' ? 'Link de agendamento copiado!' : `Link do ${(store.rotulo_link || (store.segment === 'catalogo' ? 'catálogo' : 'cardápio')).toLowerCase()} copiado!`
           );
         }
-        if (act === 'copy-admin') return copy(location.origin + store.admin_path + linkNovo(), 'Link do painel copiado! (prévia nova)');
+        if (act === 'copy-admin') return copy(linkDaLoja(store) + '/admin' + linkNovo(), 'Link do painel copiado! (prévia nova)');
+        if (act === 'endereco') {
+          abrirEndereco(id).catch((e) => toast(e.message, 'error'));
+          return;
+        }
         if (act === 'contrato') {
           abrirContrato(id);
           return;
@@ -1785,6 +1808,15 @@
    * com o código novo ele é obrigado a buscar a imagem de novo (senão fica
    * aquele quadro vazio/branco que ele guardou antes).
    */
+  /** Link público da loja: o endereço curto, se já estiver funcionando. */
+  function linkDaLoja(s) {
+    return s.site_url || location.origin + s.menu_path;
+  }
+  function origemDaLoja(id) {
+    const s = (window.__lojas || []).find((x) => String(x.id) === String(id));
+    return (s && s.site_url) || location.origin;
+  }
+
   function linkNovo() {
     return '?v=' + Math.random().toString(36).slice(2, 6) + Date.now().toString(36).slice(-2);
   }
@@ -1955,9 +1987,9 @@
             await carregarContratos();
             const novo = contratosCache.find((x) => String(x.store_id) === String(id));
             const url = novo && (novo.whatsapp_url || novo.whatsapp_escolher);
-            if (r.link && confirm('Contrato renovado!\n\nNovo link:\n' + location.origin + r.link + '\n\nEnviar agora para o cliente assinar no WhatsApp?')) {
+            if (r.link && confirm('Contrato renovado!\n\nNovo link:\n' + origemDaLoja(id) + r.link + '\n\nEnviar agora para o cliente assinar no WhatsApp?')) {
               if (url) window.open(url, '_blank');
-              else if (novo) window.open(`https://wa.me/?text=${encodeURIComponent('Segue o novo contrato: ' + location.origin + r.link)}`, '_blank');
+              else if (novo) window.open(`https://wa.me/?text=${encodeURIComponent('Segue o novo contrato: ' + origemDaLoja(id) + r.link)}`, '_blank');
             }
             return;
           }
@@ -2033,6 +2065,88 @@
   });
 
   /* ------------------------- contrato de mensalidade ------------------------- */
+  /* ---------------------- endereço curto (subdomínio) --------------------- */
+  const em = el('enderecoModal');
+  el('enderecoFechar').addEventListener('click', () => { em.hidden = true; });
+
+  async function abrirEndereco(id) {
+    const store = (window.__lojas || []).find((s) => String(s.id) === String(id));
+    el('enderecoTitulo').textContent = `Endereço curto · ${store ? store.name : ''}`;
+    el('enderecoBody').innerHTML = '<p class="muted-sm">Carregando…</p>';
+    em.hidden = false;
+    desenharEndereco(id, await api(`/api/master/stores/${id}/dominio`));
+  }
+
+  function desenharEndereco(id, d) {
+    const proprio = d.dominio && d.subdominio === d.dominio; // domínio do próprio cliente
+    const situacao = !d.dominio
+      ? ''
+      : d.funcionando
+      ? `<div class="ok-box"><strong>Funcionando ✓</strong>Todos os links desta loja já saem com <b>${esc(d.dominio)}</b>.</div>`
+      : `<div class="warn-box"><b>${
+          d.motivo === 'outro_site'
+            ? 'Esse endereço ainda abre outro site.'
+            : d.motivo === 'nao_abre'
+            ? 'Esse endereço ainda não abre.'
+            : 'Falta ligar o endereço.'
+        }</b> ${d.motivo ? 'Confira os passos abaixo. Depois de salvar no Cloudflare e no Render pode levar alguns minutos.' : 'Faça os passos abaixo uma única vez.'} Enquanto isso, os links continuam com o endereço antigo.</div>`;
+    const passos = d.dominio && !d.funcionando
+      ? `<ol class="end-passos">
+          <li><b>No Render</b>, abra <code>loja-digital</code> › Settings › Custom Domains › Add Custom Domain e coloque:<br><code>${esc(d.dominio)}</code>
+            <button class="btn btn-sm" type="button" data-copiar="${esc(d.dominio)}">Copiar</button></li>
+          <li><b>${proprio ? 'Onde o domínio foi comprado' : 'No Cloudflare'}</b>${proprio ? '' : `, abra <code>${esc(d.dominio_base)}</code> › DNS › Add record`}:<br>
+            Tipo: <code>CNAME</code><br>Nome: <code>${esc(d.subdominio)}</code><br>Destino: <code>${esc(d.destino)}</code>
+            <button class="btn btn-sm" type="button" data-copiar="${esc(d.destino)}">Copiar</button>${proprio ? '' : '<br>Nuvem cinza (DNS only)'}</li>
+          <li><b>De volta no Render</b>, toque em Verify. Quando o certificado ficar pronto, toque no botão abaixo.</li>
+        </ol>
+        <button class="btn btn-primary btn-block" type="button" id="enderecoConferir">Já fiz, conferir agora</button>`
+      : '';
+    el('enderecoBody').innerHTML = `
+      ${situacao}
+      <form id="enderecoForm" class="field">
+        <label for="enderecoSub">Nome no endereço</label>
+        <div class="end-linha"><input id="enderecoSub" value="${esc(d.subdominio)}" placeholder="ex.: paulistamarmitas" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><span id="enderecoSufixo"${proprio ? ' hidden' : ''}>.${esc(d.dominio_base)}</span></div>
+        <button class="btn btn-block" type="submit">Salvar endereço</button>
+      </form>
+      ${passos}
+      ${d.dominio ? '<button class="btn btn-danger btn-block" type="button" id="enderecoRemover">Remover endereço curto</button>' : ''}`;
+
+    const entrada = el('enderecoSub');
+    // quem digita um domínio completo (cliente com domínio próprio) não precisa do final
+    entrada.addEventListener('input', () => { el('enderecoSufixo').hidden = entrada.value.includes('.'); });
+    el('enderecoBody').querySelectorAll('[data-copiar]').forEach((b) => b.addEventListener('click', () => copy(b.dataset.copiar)));
+
+    const enviar = async (botao, texto, url, opts) => {
+      const antigo = botao.textContent;
+      botao.disabled = true;
+      botao.textContent = texto;
+      try {
+        const r = await api(url, opts);
+        desenharEndereco(id, r);
+        loadStores();
+        return r;
+      } catch (e) {
+        botao.disabled = false;
+        botao.textContent = antigo;
+        toast(e.message, 'error');
+      }
+    };
+    const base = `/api/master/stores/${id}/dominio`;
+    el('enderecoForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!entrada.value.trim()) return toast('Digite o nome do endereço.', 'error');
+      const r = await enviar(ev.target.querySelector('button'), 'Salvando…', base, { method: 'PATCH', body: JSON.stringify({ dominio: entrada.value }) });
+      if (r) toast('Endereço salvo.');
+    });
+    const conferir = el('enderecoConferir');
+    if (conferir) conferir.addEventListener('click', () => enviar(conferir, 'Conferindo…', `${base}/conferir`, { method: 'POST' }));
+    const remover = el('enderecoRemover');
+    if (remover) remover.addEventListener('click', () => {
+      if (!confirm(`Remover ${d.dominio}?\n\nQuem já recebeu esse link não vai mais conseguir abrir a loja por ele. O endereço antigo continua valendo.`)) return;
+      enviar(remover, 'Removendo…', base, { method: 'PATCH', body: JSON.stringify({ dominio: '' }) });
+    });
+  }
+
   const cm = document.getElementById('contratoModal');
   document.getElementById('contratoFechar').addEventListener('click', () => { cm.hidden = true; });
 
@@ -2048,7 +2162,7 @@
     const implantacao = c && c.implantacao_cents != null ? (c.implantacao_cents / 100).toFixed(2).replace('.', ',') : '100,00';
     const dia = c ? c.dia_vencimento : 10;
     const assinado = c && c.status === 'assinado';
-    const linkCompleto = c ? location.origin + '/contrato/' + c.token : '';
+    const linkCompleto = c ? origemDaLoja(id) + '/contrato/' + c.token : '';
 
     body.innerHTML = `
       ${c ? `<div class="resumo-contrato">
@@ -2121,7 +2235,7 @@
           const cAtual = await api(`/api/master/stores/${id}/contrato`);
           const ct = cAtual.contrato;
           if (!ct || ct.status !== 'assinado') return toast('Contrato ainda não assinado.', 'err');
-          const pdf = location.origin + '/contrato/' + ct.token + '/pdf';
+          const pdf = origemDaLoja(id) + '/contrato/' + ct.token + '/pdf';
           const texto =
             `Contrato assinado digitalmente ✅\n\n` +
             `Loja: ${store ? store.name : ''}\n` +

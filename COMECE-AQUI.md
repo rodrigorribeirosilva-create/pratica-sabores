@@ -15,7 +15,7 @@ Atualizado em 30/10/2026.
 | **Painel master** (todas as lojas) | https://loja-digital.onrender.com/master |
 | **Verificação técnica** | https://loja-digital.onrender.com/healthz |
 
-Senhas atuais: marmita `pratica123` · MDN `mdn2026` · master `master123`
+Senhas: não ficam neste arquivo (o repositório é público). Redefina em `/master` se precisar.
 ➡️ **Troque as três.** As duas das lojas podem ser trocadas no próprio painel do cliente (Configurações). A do master, me avise que eu troco.
 
 > O endereço antigo `pratica-sabores.onrender.com` **ainda funciona**: ele encaminha automaticamente para o novo. Pode continuar usando links antigos que já foram enviados.
@@ -57,7 +57,7 @@ Senhas atuais: marmita `pratica123` · MDN `mdn2026` · master `master123`
 
 ## Coisas para você resolver (segurança)
 
-1. **Trocar a senha do master** (`master123` é fraca demais).
+1. **Trocar a senha do master** (a senha inicial já esteve pública aqui).
 2. **Trocar as senhas das lojas** no painel de cada uma.
 3. **Revogar** a chave da API do Render e o token do GitHub que você me passou — já cumpriram a função, não precisam mais existir.
 4. Me dizer se o e-mail `Pamyagathamorais89@gmail.com` é seu ou da cliente.

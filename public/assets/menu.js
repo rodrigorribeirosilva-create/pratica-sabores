@@ -7,10 +7,11 @@
   /* Carrinho e dados do cliente são separados POR LOJA (nada se mistura). */
   const STORE_SLUG = (() => {
     const m = location.pathname.match(/^\/l\/([a-z0-9-]+)/i);
-    return m ? m[1].toLowerCase() : 'principal';
+    return m ? m[1].toLowerCase() : document.documentElement.dataset.loja || 'principal';
   })();
   const IS_MDN = STORE_SLUG === 'mdn-presents';
-  const IS_PAULISTA = STORE_SLUG === 'comida-marmitas-lanches-doces';
+  // a classe vem do servidor e vale também no endereço próprio (sem /l/<loja>)
+  const IS_PAULISTA = document.body.classList.contains('paulista-visual');
   const CART_KEY = `ps_cart_v2_${STORE_SLUG}`;
   const CUSTOMER_KEY = `ps_customer_v2_${STORE_SLUG}`;
 
@@ -273,7 +274,7 @@
       document.documentElement.style.setProperty('--green-dark', shade(b.theme_color, 0.62));
     }
     if (b.accent_color) document.documentElement.style.setProperty('--gold', b.accent_color);
-    document.title = `${b.name || 'Cardápio'} · ${state.segment === 'catalogo' ? 'Catálogo digital' : 'Cardápio digital'}`;
+    document.title = IS_PAULISTA ? `${b.name} · Rohelari Digital` : `${b.name || 'Cardápio'} · ${state.segment === 'catalogo' ? 'Catálogo digital' : 'Cardápio digital'}`;
     const desc = document.querySelector('meta[name="description"]');
     if (desc) desc.setAttribute('content', b.about || `${b.name || ''} — pedidos pelo WhatsApp.`);
     el('brandName').textContent = b.name || 'Cardápio';
@@ -417,7 +418,17 @@
   }
 
   /* ------------------------- Paulista Marmitas -------------------------
-     Sem carrinho: consulta e pedido vão direto para o WhatsApp da loja. */
+     Item sem preço vai no pedido como "a combinar"; a entrega é grátis só nos
+     bairros do cartão (o servidor aplica a mesma regra ao gravar o pedido). */
+  const entregaGratis = (bairro) =>
+    /canasvieira|cachoeira/.test(String(bairro || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+  const precoItem = (cents) => (IS_PAULISTA && !cents ? 'a combinar' : brl.format(cents / 100));
+  const faltaPreco = (t) => IS_PAULISTA && t.items.some((i) => !i.price_cents);
+  /** Total em texto. `taxaAberta`: a entrega ainda depende do bairro. */
+  const valorTexto = (cents, t, taxaAberta = false) =>
+    faltaPreco(t) || taxaAberta ? (cents > 0 ? `${brl.format(cents / 100)} + a combinar` : 'A combinar') : brl.format(cents / 100);
+  const taxaTexto = (t) => (t.fee ? brl.format(t.fee / 100) : IS_PAULISTA ? 'Conforme o bairro' : 'Grátis');
+
   const ICONE_WA = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.4A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.2 1.1-1.7 1.1-.5.1-1 .1-1.7-.1-1.6-.5-3.5-1.6-4.9-3.3-.9-1-1.5-2.2-1.5-3.1 0-.6.3-1.2.6-1.5.2-.2.4-.2.6-.2h.4c.2 0 .3 0 .5.4l.6 1.5c.1.2 0 .4-.1.5l-.4.5c-.1.1-.2.3-.1.5.3.6.9 1.3 1.6 1.8.6.4 1 .5 1.2.6.2.1.4 0 .5-.1l.6-.7c.1-.2.3-.2.5-.1l1.4.7c.2.1.4.2.4.3.1.2.1.5-.1.9Z"/></svg>`;
   const linkWa = (texto) => `https://wa.me/${esc(state.business.whatsapp)}?text=${encodeURIComponent(texto)}`;
   const saudacao = () => `Olá! Vi o cardápio online da ${state.business.name}.`;
@@ -433,7 +444,7 @@
     const entrega = (state.delivery.periods_note || '').trim();
     const cartao = (state.payments || []).some((p) => /^cartao/.test(p.id));
     const geral = `${saudacao()} Gostaria de consultar as opções e os valores.`;
-    const pedido = `${saudacao()} Quero fazer um pedido.`;
+    const pedido = `${saudacao()} Quero fazer uma encomenda.`;
 
     let faixa = el('paulistaFaixa');
     if (!faixa) {
@@ -450,7 +461,7 @@
       ${b.whatsapp ? `<div class="pm-contato">
         <p class="pm-fone"><span>Faça sua encomenda</span><a href="${linkWa(pedido)}" target="_blank" rel="noopener">${esc(fone)}</a></p>
         <div class="pm-acoes">
-          ${state.accepting ? `<a class="pm-btn pm-pedir" href="${linkWa(pedido)}" target="_blank" rel="noopener">${ICONE_WA} Fazer pedido</a>` : ''}
+          ${state.accepting ? `<a class="pm-btn pm-pedir" href="#menuTitle">Fazer pedido</a>` : ''}
           <a class="pm-btn pm-consultar" href="${linkWa(geral)}" target="_blank" rel="noopener">Consultar opções e valores</a>
         </div>
       </div>` : ''}`;
@@ -462,16 +473,16 @@
       topo.className = 'pm-btn pm-topo';
       topo.target = '_blank';
       topo.rel = 'noopener';
-      topo.innerHTML = `${ICONE_WA} WhatsApp`;
-      document.querySelector('.header-actions').appendChild(topo);
+      topo.setAttribute('aria-label', 'Falar no WhatsApp');
+      topo.innerHTML = `${ICONE_WA}<span>WhatsApp</span>`;
+      document.querySelector('.header-actions').prepend(topo);
     }
     if (topo) topo.href = linkWa(geral);
   }
 
-  function cartaoPaulista(p) {
+  function cartaoPaulista(p, action) {
     const emEstoque = isInStock(p);
     const preco = p.price_cents > 0 ? brl.format(p.price_cents / 100) : '';
-    const item = `${p.name}${preco ? ` (${preco})` : ''}`;
     const temWa = !!state.business.whatsapp;
     return `<article class="card${emEstoque ? '' : ' esgotado'}">
       <div class="card-media${p.image_url ? '' : ' sem-foto'}">
@@ -482,10 +493,10 @@
         <h3>${esc(p.name)}</h3>
         <p class="desc">${esc(p.description || '')}</p>
         <div class="price${preco ? '' : ' pm-consulta'}">${preco || 'Valor sob consulta'}</div>
-        ${temWa ? `<div class="pm-acoes">
-          ${emEstoque && state.accepting ? `<a class="pm-btn pm-pedir" href="${linkWa(`${saudacao()} Quero pedir: ${item}.`)}" target="_blank" rel="noopener" aria-label="Pedir ${esc(p.name)} pelo WhatsApp">${ICONE_WA} Pedir</a>` : ''}
-          <a class="pm-btn pm-consultar" href="${linkWa(`${saudacao()} Gostaria de consultar as opções e os valores de: ${p.name}.`)}" target="_blank" rel="noopener" aria-label="Consultar opções e valores de ${esc(p.name)}">Consultar opções e valores</a>
-        </div>` : ''}
+        <div class="pm-acoes">
+          ${action}
+          ${temWa ? `<a class="pm-btn pm-consultar" href="${linkWa(`${saudacao()} Gostaria de consultar as opções e os valores de: ${p.name}.`)}" target="_blank" rel="noopener" aria-label="Consultar opções e valores de ${esc(p.name)}">Consultar opções e valores</a>` : ''}
+        </div>
       </div>
     </article>`;
   }
@@ -603,7 +614,6 @@
 
     grid.innerHTML = list
       .map((p, idx) => {
-        if (IS_PAULISTA) return cartaoPaulista(p);
         const qty = qtdNoCarrinho(p.id);
         const emEstoque = isInStock(p);
         const gruposMontagem = gruposDaMontagem(p.opcoes);
@@ -638,6 +648,7 @@
                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
                ${IS_MDN ? '+ ADICIONAR' : 'Adicionar'}
              </button>`;
+        if (IS_PAULISTA) return cartaoPaulista(p, action);
         const waBtn =
           emEstoque && state.segment === 'catalogo' && state.business.whatsapp
             ? `<a class="wa-item" href="https://wa.me/${esc(state.business.whatsapp)}?text=${encodeURIComponent(
@@ -978,10 +989,10 @@
     el('headerCount').hidden = t.count === 0;
     el('headerCount').textContent = t.count;
     bar.classList.toggle('show', t.count > 0);
-    el('cartBarCount').textContent = `${t.count} ${t.count === 1 ? 'item' : 'itens'} · ${brl.format(
+    el('cartBarCount').textContent = `${t.count} ${t.count === 1 ? 'item' : 'itens'}${faltaPreco(t) ? '' : ` · ${brl.format(
       (t.subtotalBruto || t.subtotal) / 100
-    )}`;
-    el('cartBarTotal').textContent = brl.format(t.total / 100);
+    )}`}`;
+    el('cartBarTotal').textContent = valorTexto(t.total, t);
   }
 
   /* --------------------------------- drawer -------------------------------- */
@@ -1046,7 +1057,7 @@
           <div class="ci-name">${esc(i.name)}</div>
           ${i.escolhas ? `<div class="ci-sabores">${esc(resumoEscolhas(i.escolhas))}</div>` : ''}
           ${isInStock(i) ? '' : '<div class="cart-stock-note">Esgotado — remova para continuar</div>'}
-          <div class="ci-price">${brl.format(i.price_cents / 100)} cada</div>
+          <div class="ci-price">${IS_PAULISTA && !i.price_cents ? 'Valor a combinar' : `${brl.format(i.price_cents / 100)} cada`}</div>
           <div style="margin-top:6px">
             <div class="stepper">
               <button data-dec="${esc(i.chave)}" aria-label="Remover um">−</button>
@@ -1056,7 +1067,7 @@
           </div>
         </div>
         <div class="ci-right">
-          <div class="ci-total">${brl.format((i.price_cents * i.qty) / 100)}</div>
+          <div class="ci-total">${IS_PAULISTA && !i.price_cents ? '' : brl.format((i.price_cents * i.qty) / 100)}</div>
           <button class="remove-x" data-remove="${esc(i.chave)}">remover</button>
         </div>
       </div>`
@@ -1064,10 +1075,10 @@
         .join('') +
       (temEsgotado ? '<div class="cart-stock-warning" role="alert">Um ou mais produtos estão esgotados. Remova-os para continuar com o pedido.</div>' : '') +
       `<div style="margin-top:16px">
-        <div class="summary-line"><span>Subtotal</span><span>${brl.format(t.subtotalBruto / 100)}</span></div>
+        <div class="summary-line"><span>Subtotal</span><span>${valorTexto(t.subtotalBruto, t)}</span></div>
         ${linhaDescontoHtml(t)}
-        <div class="summary-line"><span>Entrega</span><span>${t.fee ? brl.format(t.fee / 100) : 'Grátis'}</span></div>
-        <div class="summary-line total"><span>Total</span><span>${brl.format(t.total / 100)}</span></div>
+        <div class="summary-line"><span>Entrega</span><span>${taxaTexto(t)}</span></div>
+        <div class="summary-line total"><span>Total</span><span>${valorTexto(t.total, t)}</span></div>
         ${economiaHtml(t)}
         ${freeRemainingHtml(t)}
       </div>`;
@@ -1078,7 +1089,7 @@
       : temEsgotado
       ? `<button class="btn btn-ghost btn-block" disabled>Remova os produtos esgotados</button>`
       : `<button class="btn btn-primary btn-block" data-go-checkout>
-      Continuar · ${brl.format(t.total / 100)}
+      Continuar${faltaPreco(t) ? '' : ` · ${brl.format(t.total / 100)}`}
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>`;
 
@@ -1191,8 +1202,8 @@
           </div>
           <div class="row two">
             <div class="field">
-              <label for="fNeighborhood">Bairro</label>
-              <input class="input" id="fNeighborhood" name="neighborhood" placeholder="Ex.: Centro" value="${esc(saved.neighborhood || '')}">
+              <label for="fNeighborhood">Bairro${IS_PAULISTA ? ' *' : ''}</label>
+              <input class="input" id="fNeighborhood" name="neighborhood" placeholder="Ex.: ${IS_PAULISTA ? 'Canasvieiras' : 'Centro'}" value="${esc(saved.neighborhood || '')}">
             </div>
             <div class="field">
               <label for="fComplement">Complemento</label>
@@ -1219,8 +1230,8 @@
               : state.segment === 'catalogo'
               ? `<div class="field"><label for="fPeriod">Quando prefere receber? (opcional)</label>
                  <input class="input" id="fPeriod" name="period" placeholder="Ex.: esta semana, dia 10 pela manhã…"></div>`
-              : `<div class="field"><label for="fPeriod">Horário desejado *</label>
-                 <input class="input" id="fPeriod" name="period" placeholder="Ex.: 12h00"></div>`
+              : `<div class="field"><label for="fPeriod">${IS_PAULISTA ? 'Dia e horário desejados' : 'Horário desejado'} *</label>
+                 <input class="input" id="fPeriod" name="period" placeholder="${IS_PAULISTA ? 'Ex.: hoje, 12h00' : 'Ex.: 12h00'}"></div>`
           }
         </div>
 
@@ -1252,7 +1263,7 @@
 
         <div class="form-block">
           <h4>Observações</h4>
-          <textarea class="textarea" name="notes" id="fNotes" placeholder="Ex.: sem cebola, troco para R$ 100, entregar na portaria"></textarea>
+          <textarea class="textarea" name="notes" id="fNotes" placeholder="${IS_PAULISTA ? 'Escreva o que você quer: opção, tamanho, sabor, sem cebola…' : 'Ex.: sem cebola, troco para R$ 100, entregar na portaria'}"></textarea>
         </div>
 
         <div class="form-block">
@@ -1260,15 +1271,15 @@
           ${t.items
             .map(
               (i) =>
-                `<div class="summary-line"><span>${i.qty}× ${esc(i.name)}</span><span>${brl.format(
-                  (i.price_cents * i.qty) / 100
+                `<div class="summary-line"><span>${i.qty}× ${esc(i.name)}</span><span>${precoItem(
+                  i.price_cents * i.qty
                 )}</span></div>`
             )
             .join('')}
-          <div class="summary-line"><span>Subtotal</span><span>${brl.format(t.subtotalBruto / 100)}</span></div>
+          <div class="summary-line"><span>Subtotal</span><span>${valorTexto(t.subtotalBruto, t)}</span></div>
           ${linhaDescontoHtml(t)}
-          <div class="summary-line" id="feeLine"><span>Taxa de entrega</span><span>${t.fee ? brl.format(t.fee / 100) : 'Grátis'}</span></div>
-          <div class="summary-line total" id="totalLine"><span>Total</span><span>${brl.format(t.total / 100)}</span></div>
+          <div class="summary-line" id="feeLine"><span>Taxa de entrega</span><span>${taxaTexto(t)}</span></div>
+          <div class="summary-line total" id="totalLine"><span>Total</span><span>${valorTexto(t.total, t)}</span></div>
           ${economiaHtml(t)}
           ${freeRemainingHtml(t)}
         </div>
@@ -1301,6 +1312,10 @@
       if (!campo) return;
       const valor = Number((campo.value || '').replace(/\./g, '').replace(',', '.'));
       const t = totals().total;
+      if (faltaPreco(totals())) {
+        calcBox.textContent = 'O troco é calculado quando o valor do pedido for combinado.';
+        return;
+      }
       if (!valor) {
         calcBox.textContent = `Total do pedido: ${brl.format(t / 100)}`;
         return;
@@ -1365,8 +1380,26 @@
         const feeValue = pickup ? 0 : t.fee;
         el('feeLine').lastElementChild.textContent = feeValue ? brl.format(feeValue / 100) : 'Grátis';
         el('totalLine').lastElementChild.textContent = brl.format((t.subtotal + feeValue) / 100);
+        if (IS_PAULISTA) resumoPaulista();
       })
     );
+
+    // Paulista: a linha da entrega acompanha o bairro digitado
+    function resumoPaulista() {
+      const retirada = (body.querySelector('input[name="fulfillment"]:checked') || {}).value === 'pickup';
+      const bairro = el('fNeighborhood').value.trim();
+      const taxa = retirada ? 0 : t.fee;
+      const aberta = !retirada && !t.fee && !entregaGratis(bairro);
+      el('feeLine').firstElementChild.textContent = retirada ? 'Retirada' : 'Taxa de entrega';
+      el('feeLine').lastElementChild.textContent = taxa
+        ? brl.format(taxa / 100)
+        : !aberta ? 'Grátis' : bairro ? 'A combinar' : 'Conforme o bairro';
+      el('totalLine').lastElementChild.textContent = valorTexto(t.subtotal + taxa, t, aberta);
+    }
+    if (IS_PAULISTA) {
+      el('fNeighborhood').addEventListener('input', resumoPaulista);
+      resumoPaulista();
+    }
 
     if (el('submitOrder')) el('submitOrder').addEventListener('click', () => submitOrder(body));
   }
@@ -1406,6 +1439,7 @@
         const valor = Number(bruto.replace(/\./g, '').replace(',', '.'));
         if (!valor) return 'precisa de troco';
         const t = totals().total;
+        if (faltaPreco(totals())) return `troco para ${brl.format(valor)}`;
         const troco = Math.max(0, Math.round(valor * 100) - t);
         return `troco para ${brl.format(valor)}${troco > 0 ? ` (troco de ${brl.format(troco / 100)})` : ''}`;
       }
@@ -1864,7 +1898,11 @@
     if (payload.customer_name.length < 2) flag('fName', 'Informe seu nome.');
     if (payload.phone.replace(/\D/g, '').length < 10) flag('fPhone', 'Informe um telefone com DDD.');
     if (payload.fulfillment === 'delivery' && payload.address.length < 3) flag('fAddress', 'Informe o endereço.');
-    if (!payload.period && state.segment !== 'catalogo') problems.push('Escolha o horário.');
+    if (IS_PAULISTA && payload.fulfillment === 'delivery' && payload.neighborhood.length < 3) flag('fNeighborhood', 'Informe o bairro.');
+    if (!payload.period && state.segment !== 'catalogo') {
+      if (IS_PAULISTA) flag('fPeriod', 'Informe o dia e o horário.');
+      else problems.push('Escolha o horário.');
+    }
     if (!payload.payment_method) problems.push('Escolha a forma de pagamento.');
 
     const paySel = pagamentoEscolhido();
@@ -1965,7 +2003,11 @@
       // tenta abrir o WhatsApp imediatamente (pode ser bloqueado pelo navegador)
       if (res.whatsapp_url) {
         const win = window.open(res.whatsapp_url, '_blank');
-        if (!win) toast('Toque em "Enviar no WhatsApp" para concluir.', 'ok');
+        if (!win) {
+          toast('Toque em "Enviar no WhatsApp" para concluir.', 'ok');
+          // janela nova bloqueada: na Paulista abre o WhatsApp nesta mesma aba
+          if (IS_PAULISTA) location.href = res.whatsapp_url;
+        }
       }
     } catch (err) {
       // cartão recusado: guarda o pedido para tentar de novo sem duplicar
@@ -2022,7 +2064,7 @@
             </div>
             <div style="text-align:right">
               <div style="font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.05em">Total</div>
-              <div style="font-size:18px;font-weight:820">${brl.format(order.total_cents / 100)}</div>
+              <div style="font-size:18px;font-weight:820">${esc(order.total_texto || brl.format(order.total_cents / 100))}</div>
             </div>
           </div>
           <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);font-size:13.5px;color:var(--ink-soft)">

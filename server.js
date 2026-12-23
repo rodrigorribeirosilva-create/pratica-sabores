@@ -160,7 +160,7 @@ async function main() {
    * Como cadastrar o domínio de uma loja:
    *   1) no DNS, aponte o subdomínio (CNAME) para loja-digital.onrender.com;
    *   2) no Render → Settings → Custom Domains, adicione o mesmo domínio;
-   *   3) no painel master → PATCH /api/master/stores/<id>/dominio { "dominio": "..." }
+   *   3) no painel master → botão "Endereço curto (subdomínio)" da loja
    *      (ou pela variável DOMINIOS_LOJA="dominio=slug,outro=slug").
    */
   let cacheDominios = { em: 0, mapa: {} };
@@ -183,12 +183,11 @@ async function main() {
       const [d, slug] = par.split('=').map((x) => (x || '').trim());
       if (d && slug) mapa[limpar(d)] = slug;
     }
-    // 2) domínio salvo no painel de cada loja
+    // 2) endereço salvo no painel master para cada loja
     try {
-      const { getSetting } = require('./src/db');
+      const endereco = require('./src/endereco');
       for (const st of listStores()) {
-        const b = getSetting(st.id, 'business', {}) || {};
-        const d = limpar(b.dominio);
+        const d = endereco.ler(st.id).dominio;
         if (d) mapa[d] = st.slug;
       }
     } catch {
@@ -196,6 +195,12 @@ async function main() {
     }
     cacheDominios = { em: Date.now(), mapa };
     return mapa;
+  }
+
+  /** Arquivos soltos do site (ex.: /suporte-painel.js) valem em qualquer endereço. */
+  function arquivoPublico(p) {
+    if (!/^\/[\w./-]+\.(js|css|png|jpe?g|webp|svg|ico|pdf)$/i.test(p) || p.includes('..')) return false;
+    return require('fs').existsSync(path.join(PUBLIC_DIR, p));
   }
 
   app.use((req, res, next) => {
@@ -211,13 +216,15 @@ async function main() {
       p.startsWith('/assets/') ||
       p.startsWith('/uploads/') ||
       p.startsWith('/img/') ||
+      p.startsWith('/fonts/') ||
       p.startsWith('/contrato') ||
       p === '/master' ||
       p === '/status' ||
       p === '/healthz' ||
       p === '/sw.js' ||
       p === '/manifest.webmanifest';
-    if (livre) return next();
+    if (livre || arquivoPublico(p)) return next();
+    req.dominioLoja = slug;
     const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
     req.url = `/l/${slug}${p === '/' ? '' : p}${qs}`;
     next();
@@ -247,6 +254,7 @@ async function main() {
       ok: true,
       uptime: Math.round(process.uptime()),
       versao: APP_VERSAO,
+      instancia: require('./src/endereco').INSTANCIA,
       stores: listStores().length,
       nuvem: remote.ATIVO,
       backup: remote.status ? remote.status() : undefined,
@@ -509,7 +517,9 @@ async function main() {
       : isServicos
       ? `${nome} — Agende sua instalação ou limpeza`
       : `${nome} — ${palavra} Digital`;
-    const url = `${origem}/l/${store.slug}${page === 'admin' ? '/admin' : ''}`;
+    const url = `${origem}${res.req.dominioLoja ? '' : `/l/${store.slug}`}${page === 'admin' ? '/admin' : ''}`;
+    // no endereço curto a URL não traz o nome da loja: a página informa qual é
+    if (res.req.dominioLoja) html = html.replace('<html', `<html data-loja="${esc(store.slug)}"`);
 
     const stamp = String(Date.now());
     // versão ESTÁVEL do cartão de compartilhamento: só muda quando o nome,
@@ -722,6 +732,7 @@ async function main() {
     if (!ehPainel && store.slug === require('./src/paulista-marmitas').SLUG) {
       html = html
         .replace('<body', '<body class="paulista-visual"')
+        .replace(/<title>[^<]*<\/title>/, `<title>${esc(store.name)} · Rohelari Digital</title>`)
         .replace('</strong> · <span id="footerAddr">', '</strong> <span id="footerAddr">')
         .replace('Pedidos pelo WhatsApp · Pagamento na entrega ou Pix', 'Pedidos pelo WhatsApp · Imagens ilustrativas')
         .replace('</head>', `<link rel="stylesheet" href="/assets/paulista-store.css?v=${stamp}"></head>`);
@@ -1135,6 +1146,9 @@ async function main() {
    */
   app.get('/l/:slug/comanda/:code', resolveStoreFromParam, (req, res) => {
     try {
+      // O script do Bluetooth quebra nas lojas em geral (as linhas finais viram
+      // quebras reais dentro da string). Corrigido por ora só na Paulista.
+      const ehPaulista = req.store.slug === require('./src/paulista-marmitas').SLUG;
       const db = require('./src/db');
       const business = db.getSetting(req.store.id, 'business', {}) || {};
       const order = db.db
@@ -1143,6 +1157,7 @@ async function main() {
       if (!order) return res.status(404).type('html').send('<h1>Comanda não encontrada</h1>');
       const itens = JSON.parse(order.items_json || '[]');
       const brl = (c) => 'R$ ' + (Number(c || 0) / 100).toFixed(2).replace('.', ',');
+      const comb = require('./src/paulista-marmitas').valoresACombinar(itens, order, brl); // null nas outras lojas
       const data = order.created_at_br || new Date(order.created_at + 'Z').toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
       const nome = business.name || req.store.name;
       const detalheEscolhas = (e) => {
@@ -1171,7 +1186,7 @@ async function main() {
         const qtd = Number(i.qty || 1);
         const total = i.total_cents ?? (i.price_cents || 0) * qtd;
         const opcoes = detalheEscolhas(i.escolhas);
-        return `<div class="item"><div class="item-l"><span class="qtd">${qtd}x</span><div><div class="iname">${esc(i.name || '')}</div>${opcoes ? `<div class="iopt">${esc(opcoes)}</div>` : ''}${i.obs ? `<div class="iopt">Obs: ${esc(i.obs)}</div>` : ''}</div></div><div class="iprice">${brl(total)}</div></div>`;
+        return `<div class="item"><div class="item-l"><span class="qtd">${qtd}x</span><div><div class="iname">${esc(i.name || '')}</div>${opcoes ? `<div class="iopt">${esc(opcoes)}</div>` : ''}${i.obs ? `<div class="iopt">Obs: ${esc(i.obs)}</div>` : ''}</div></div><div class="iprice">${i.a_combinar ? 'a combinar' : brl(total)}</div></div>`;
       }).join('');
       const endereco = order.fulfillment === 'delivery'
         ? [order.address, order.neighborhood, order.complement].filter(Boolean).join(', ')
@@ -1229,9 +1244,9 @@ async function main() {
   <hr>
   <div>${linhas || '<div class="sub">Sem itens</div>'}</div>
   <hr>
-  <div class="row"><span class="label">Subtotal</span><span class="val">${brl(order.subtotal_cents)}</span></div>
-  <div class="row"><span class="label">Entrega</span><span class="val">${order.fee_cents ? brl(order.fee_cents) : 'Grátis'}</span></div>
-  <div class="total"><span>TOTAL</span><span>${brl(order.total_cents)}</span></div>
+  <div class="row"><span class="label">Subtotal</span><span class="val">${comb ? comb.subtotal : brl(order.subtotal_cents)}</span></div>
+  <div class="row"><span class="label">Entrega</span><span class="val">${comb && comb.entrega ? comb.entrega : order.fee_cents ? brl(order.fee_cents) : 'Grátis'}</span></div>
+  <div class="total"><span>TOTAL</span><span>${comb ? comb.total : brl(order.total_cents)}</span></div>
   ${order.notes ? `<div class="notes"><strong>Obs:</strong> ${esc(order.notes)}</div>` : ''}
   <div class="actions">
     <button onclick="window.print()">Imprimir</button>
@@ -1248,7 +1263,7 @@ async function main() {
   function line(s=''){ return s + '\\n'; }
   function padR(s,n){ s=String(s); return s.length>=n?s.slice(0,n):s+' '.repeat(n-s.length); }
   function padL(s,n){ s=String(s); return s.length>=n?s.slice(0,n):' '.repeat(n-s.length)+s; }
-  const items = ${JSON.stringify(itens.map(i => ({q:Number(i.qty||1),n:String(i.name||''),t:Number(i.total_cents ?? (i.price_cents||0)*(i.qty||1)),o:detalheEscolhas(i.escolhas)})))};
+  const items = ${JSON.stringify(itens.map(i => ({q:Number(i.qty||1),n:String(i.name||''),t:Number(i.total_cents ?? (i.price_cents||0)*(i.qty||1)),o:detalheEscolhas(i.escolhas),...(i.a_combinar?{c:1}:{})})))};
   function build(){
     const ESC = String.fromCharCode(27), GS = String.fromCharCode(29);
     let out = ESC + '@';
@@ -1261,21 +1276,23 @@ async function main() {
     out += line('Cliente: ' + ${JSON.stringify(String(order.customer_name||'-').slice(0,40))});
     out += line('Tel: ' + ${JSON.stringify(String(order.phone||'-').slice(0,20))});
     out += line(${JSON.stringify((order.fulfillment==='delivery'?'Entrega: ':'Retirada: ')+String(endereco).slice(0,64))});
-    out += line('Pagto: ' + ${JSON.stringify(String(pag+statusPag).slice(0,28))});
+    ${ehPaulista ? `out += line('Horario: ' + ${JSON.stringify(String(order.period || '-').slice(0, 60))});
+    ` : ''}out += line('Pagto: ' + ${JSON.stringify(String(pag+statusPag).slice(0, ehPaulista ? 120 : 28))});
     out += line('--------------------------------');
     items.forEach(it => {
       const left = (it.q+'x '+it.n).slice(0,22);
-      const right = ('R$ '+(it.t/100).toFixed(2).replace('.',','));
+      const right = it.c ? 'a combinar' : ('R$ '+(it.t/100).toFixed(2).replace('.',','));
       out += line(padR(left,22) + padL(right,10));
       if (it.o) out += line('  '+String(it.o).slice(0,30));
     });
     out += line('--------------------------------');
-    out += line(padR('Subtotal',22)+padL(${JSON.stringify(brl(order.subtotal_cents))},10));
-    out += line(padR('Entrega',22)+padL(${JSON.stringify(order.fee_cents ? brl(order.fee_cents) : 'Gratis')},10));
-    out += GS + '!' + String.fromCharCode(1) + line(padR('TOTAL',16)+padL(${JSON.stringify(brl(order.total_cents))},16)) + GS + '!' + String.fromCharCode(0);
+    out += line(padR('Subtotal',22)+padL(${JSON.stringify(comb && !order.subtotal_cents ? 'a combinar' : brl(order.subtotal_cents))},10));
+    out += line(padR('Entrega',22)+padL(${JSON.stringify(comb && comb.entrega ? 'a combinar' : order.fee_cents ? brl(order.fee_cents) : 'Gratis')},10));
+    out += GS + '!' + String.fromCharCode(1) + line(padR('TOTAL',16)+padL(${JSON.stringify(comb && !order.total_cents ? 'A combinar' : brl(order.total_cents))},16)) + GS + '!' + String.fromCharCode(0);
+    ${comb && order.total_cents ? "out += line('+ valores a combinar');" : ''}
     ${order.notes ? `out += line('Obs: '+${JSON.stringify(String(order.notes).slice(0,120))});` : ''}
-    out += '\n\n\n\n';
-    return enc.encode(out);
+    out += '${ehPaulista ? '\\n\\n\\n\\n' : '\n\n\n\n'}';
+    return enc.encode(out${ehPaulista ? ".normalize('NFD').replace(/[^\\x00-\\x7f]/g, '')" : ''});
   }
   async function printBt(){
     btn.disabled = true; hint.textContent = 'Procurando impressora Bluetooth...';
@@ -1334,6 +1351,7 @@ async function main() {
       if (!order) return res.status(404).type('html').send('<h1>Comprovante não encontrado</h1>');
       const itens = JSON.parse(order.items_json || '[]');
       const brl = (c) => 'R$ ' + (Number(c || 0) / 100).toFixed(2).replace('.', ',');
+      const comb = require('./src/paulista-marmitas').valoresACombinar(itens, order, brl); // null nas outras lojas
       const data = new Date(order.created_at + 'Z').toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
       const pago = order.payment_status === 'pago';
       const cor = /^#[0-9a-f]{6}$/i.test(business.theme_color || '') ? business.theme_color : '#12352a';
@@ -1365,7 +1383,7 @@ async function main() {
         .map(
           (i) =>
             `<tr><td>${esc(i.qty)}x ${esc(i.name)}${i.escolhas ? `<div style="font-size:12px;color:#777">${esc(detalheEscolhas(i.escolhas))}</div>` : ''}</td>
-                 <td style="text-align:right">${brl(i.total_cents ?? (i.price_cents || 0) * (i.qty || 1))}</td></tr>`
+                 <td style="text-align:right">${i.a_combinar ? 'a combinar' : brl(i.total_cents ?? (i.price_cents || 0) * (i.qty || 1))}</td></tr>`
         )
         .join('');
       const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
@@ -1408,7 +1426,7 @@ async function main() {
     <div class="linha"><span class="rot">Situação</span><span>${esc(order.payment_status || 'pendente')}</span></div>
     ${order.payment_gateway_id ? `<div class="linha"><span class="rot">Código da transação</span><span>${esc(order.payment_gateway_id)}</span></div>` : ''}
     <table>${linhas}</table>
-    <div class="total"><span>Total</span><span>${brl(order.total_cents)}</span></div>
+    <div class="total"><span>Total</span><span>${comb ? comb.total : brl(order.total_cents)}</span></div>
     <div class="acoes">
       <button onclick="window.print()">Salvar / imprimir</button>
       <a class="btn ghost" href="/l/${esc(req.store.slug)}">Voltar à loja</a>

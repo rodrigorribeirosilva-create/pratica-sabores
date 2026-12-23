@@ -2,7 +2,7 @@
 
 ## Endereços
 - Cliente agenda: **https://loja-digital.onrender.com/l/imperio-barber**
-- Painel do dono: **https://loja-digital.onrender.com/l/imperio-barber/admin** (senha `imperio2026`)
+- Painel do dono: **https://loja-digital.onrender.com/l/imperio-barber/admin** (senha definida em `/master`)
 - WhatsApp da loja: **48 8826-4675**
 
 ## O que essa loja tem de diferente
