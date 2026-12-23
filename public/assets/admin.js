@@ -18,7 +18,8 @@
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* Paulista Marmitas: produto pode ficar sem preço ("Valor sob consulta") */
-  const SEM_PRECO_OK = API_PREFIX.toLowerCase() === '/l/comida-marmitas-lanches-doces';
+  const SEM_PRECO_OK =
+    (API_PREFIX.toLowerCase().slice(3) || document.documentElement.dataset.loja) === 'comida-marmitas-lanches-doces';
 
   const state = {
     products: [],
@@ -34,6 +35,9 @@
     pendingImage: '',
     imageMode: 'file',
   };
+
+  /* Endereço que vai para o cliente: o curto, quando a loja já tem um funcionando */
+  const siteLoja = () => state.settings.site_url || `${location.origin}${API_PREFIX}`;
 
   /* ------------------------------- helpers ------------------------------- */
   function toast(msg, type = '') {
@@ -230,6 +234,24 @@
     return d;
   }
 
+  /* Paulista Marmitas: pedido com valor a combinar (as outras lojas não têm essas marcas) */
+  const pendente = (o) => (o.items || []).some((i) => i.a_combinar || i.taxa_a_combinar);
+  const totalTexto = (o) => {
+    const v = brl.format((o.total_cents || 0) / 100);
+    return !pendente(o) ? v : o.total_cents > 0 ? `${v} + a combinar` : 'A combinar';
+  };
+  function formValores(o) {
+    if (!pendente(o) || o.status === 'cancelado') return '';
+    const campo = (rotulo, attr) => `<label style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;font-size:14px">
+      <span>${esc(rotulo)}</span><input class="input" style="width:110px;flex:0 0 auto" inputmode="decimal" placeholder="0,00" ${attr}></label>`;
+    return `<form data-valores="${o.id}" style="margin-top:12px;padding-top:10px;border-top:1px dashed #d8d2c4">
+      <strong style="font-size:14px">Valor combinado com o cliente</strong>
+      ${(o.items || []).map((i, n) => (i.a_combinar ? campo(`${i.name} (cada)`, `data-item="${n}"`) : '')).join('')}
+      ${(o.items || []).some((i) => i.taxa_a_combinar) ? campo('Taxa de entrega', 'data-taxa') : ''}
+      <button class="btn btn-sm btn-primary" type="submit" style="margin-top:10px">Salvar valores</button>
+    </form>`;
+  }
+
   function buildCustomerMessage(order, kind) {
     const tpl = (state.settings.messages && state.settings.messages[kind]) || FALLBACK_MSG[kind] || '';
     const itens = (order.items || []).map((i) => `${i.qty}x ${i.name}`).join(', ');
@@ -238,7 +260,7 @@
       .replace(/{nome}/g, (order.customer_name || '').split(' ')[0] || 'cliente')
       .replace(/{codigo}/g, order.code || '')
       .replace(/{horario}/g, order.period || '')
-      .replace(/{total}/g, brl.format((order.total_cents || 0) / 100))
+      .replace(/{total}/g, totalTexto(order))
       .replace(/{pagamento}/g, order.payment_method || '')
       .replace(/{itens}/g, itens)
       .replace(/{negocio}/g, biz);
@@ -1337,7 +1359,7 @@
 
   function broadcastCatalog() {
     const negocio = ((state.settings.business || {}).name || state.settings.store?.name || 'nossa loja').trim();
-    const link = `${location.origin}${API_PREFIX}/`;
+    const link = `${siteLoja()}/`;
     const msg = `Olá! Confira o catálogo da ${negocio}: ${link}`;
     el('broadcastText').value = msg;
     renderBroadcastList();
@@ -1423,7 +1445,7 @@
       const pedidosCliente = result.pedidos || [];
       el('customerHistoryList').innerHTML = pedidosCliente.length ? pedidosCliente.map((o) => {
         const itens = (Array.isArray(o.items) ? o.items : []).map((item) => `${Number(item.qty || 0)}× ${esc(item.name || 'Item')}`).join(', ');
-        return `<article class="history-order"><div class="history-order-head"><strong>${esc(o.code || `Pedido #${o.id}`)}</strong><span>${esc(o.created_at_br || dataBR(o.created_at))}</span><span class="history-status">${esc(o.status_label || 'Pedido')}</span></div><p>${itens || 'Itens indisponíveis'}</p><div class="history-order-foot"><span>${esc(nomeForma(o.payment_method))}</span><strong>${brl.format(Number(o.total_cents || 0) / 100)}</strong></div></article>`;
+        return `<article class="history-order"><div class="history-order-head"><strong>${esc(o.code || `Pedido #${o.id}`)}</strong><span>${esc(o.created_at_br || dataBR(o.created_at))}</span><span class="history-status">${esc(o.status_label || 'Pedido')}</span></div><p>${itens || 'Itens indisponíveis'}</p><div class="history-order-foot"><span>${esc(nomeForma(o.payment_method))}</span><strong>${totalTexto(o)}</strong></div></article>`;
       }).join('') : '<div class="empty-state"><h3>Nenhum pedido encontrado</h3><p>Não há histórico associado a este telefone.</p></div>';
     } catch (err) {
       el('customerHistoryList').innerHTML = `<p class="finance-error">${esc(err.message)}</p>`;
@@ -1512,12 +1534,13 @@
           <div class="oc-body">
             <div>
               <div class="oc-items">
-                ${items.map((i) => `<div class="oc-item"><span><strong>${i.qty}×</strong> ${esc(i.name)}</span><span>${brl.format((i.price_cents * i.qty) / 100)}</span></div>`).join('')}
+                ${items.map((i) => `<div class="oc-item"><span><strong>${i.qty}×</strong> ${esc(i.name)}</span><span>${i.a_combinar ? 'a combinar' : brl.format((i.price_cents * i.qty) / 100)}</span></div>`).join('')}
               </div>
-              <div class="oc-total"><span>Total</span><span>${brl.format(o.total_cents / 100)}</span></div>
-              <div class="muted-sm" style="margin-top:4px">Subtotal ${brl.format(o.subtotal_cents / 100)} · ${
-                o.fulfillment === 'pickup' ? 'Retirada' : `Entrega ${o.fee_cents ? brl.format(o.fee_cents / 100) : 'grátis'}`
+              <div class="oc-total"><span>Total</span><span>${totalTexto(o)}</span></div>
+              <div class="muted-sm" style="margin-top:4px">Subtotal ${items.some((i) => i.a_combinar) && !o.subtotal_cents ? 'a combinar' : brl.format(o.subtotal_cents / 100)} · ${
+                o.fulfillment === 'pickup' ? 'Retirada' : `Entrega ${items.some((i) => i.taxa_a_combinar) ? 'a combinar' : o.fee_cents ? brl.format(o.fee_cents / 100) : 'grátis'}`
               }</div>
+              ${formValores(o)}
             </div>
             <div class="oc-info">
               <div><span class="lab">Cliente</span><br>${esc(o.customer_name)} · ${esc(o.phone)}</div>
@@ -1574,10 +1597,29 @@
       b.addEventListener('click', () => {
         const o = state.orders.find((x) => String(x.id) === String(b.dataset.comprovanteWa));
         if (!o) return;
-        const link = `${location.origin}${API_PREFIX}/comprovante/${encodeURIComponent(o.code)}`;
+        const link = `${siteLoja()}/comprovante/${encodeURIComponent(o.code)}`;
         const negocio = ((state.settings.business || {}).name || '').trim();
         const msg = `Comprovante do seu pedido ${o.code}${negocio ? ' — ' + negocio : ''}\n${link}`;
         window.open(`https://wa.me/55${String(o.phone || '').replace(/\D/g, '').replace(/^55/, '')}?text=${encodeURIComponent(msg)}`, '_blank');
+      })
+    );
+
+    qsa('[data-valores]', box).forEach((f) =>
+      f.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const precos = {};
+        qsa('[data-item]', f).forEach((i) => (precos[i.dataset.item] = i.value));
+        const taxa = f.querySelector('[data-taxa]');
+        try {
+          await api(`/api/admin/orders/${f.dataset.valores}/valores`, {
+            method: 'PATCH',
+            body: JSON.stringify({ precos, taxa: taxa ? taxa.value : undefined }),
+          });
+          toast('Valores salvos no pedido.', 'ok');
+          await loadOrders();
+        } catch (err) {
+          toast(err.message, 'err');
+        }
       })
     );
 
@@ -1623,7 +1665,7 @@
         const txt = [
           `Pedido ${o.code} — ${o.customer_name}`,
           ...(o.items || []).map((i) => `${i.qty}x ${i.name}`),
-          `Total: ${brl.format(o.total_cents / 100)}`,
+          `Total: ${totalTexto(o)}`,
           `${o.fulfillment === 'pickup' ? 'Retirada' : 'Entrega'} ${o.address || ''} - ${o.period}`,
         ].join('\n');
         navigator.clipboard.writeText(txt).then(
@@ -2169,7 +2211,7 @@
 
   /* --- link e QR --- */
   function renderLink() {
-    const url = `${location.origin}${API_PREFIX}/`;
+    const url = `${siteLoja()}/`;
     el('menuLink').value = url;
     el('openLinkBtn').href = url;
 

@@ -19,7 +19,7 @@ Digite com DDD (ex.: `48 98888-7777`). O sistema converte para `5548988887777` a
 Enquanto estiver o número de exemplo (`5548999999999`), os pedidos vão para um número inexistente.
 
 ### 2. Troque a senha do painel
-Painel → **Configurações › Segurança** → senha atual `pratica123` → nova senha.
+Painel → **Configurações › Segurança** → senha atual → nova senha.
 (Se preferir definir a senha inicial antes do primeiro acesso, use a variável
 `ADMIN_PASSWORD` no deploy.)
 

@@ -15,6 +15,7 @@ const sharp = require('sharp');
 const storage = require('./storage');
 const { resolveUploadDir } = require('./paths');
 const rastreio = require('./rastreio');
+const endereco = require('./endereco');
 
 const {
   db,
@@ -316,6 +317,9 @@ function storeSummary(store) {
       hoje: { pedidos: 0, itens: 0, total_cents: 0 },
       mes: { pedidos: 0, itens: 0, total_cents: 0 },
     }),
+    // endereço curto já conferido (vazio = os links saem com /l/<slug>)
+    site_url: endereco.origem(store.id, ''),
+    endereco: endereco.ler(store.id),
     menu_path: `/l/${store.slug}`,
     admin_path: `/l/${store.slug}/admin`,
   };
@@ -383,7 +387,7 @@ router.get('/trafego', requireMaster, (req, res) => {
         conversao: m.visitas ? Math.round((Math.min(Number(m.rastreados || 0), m.visitas) / m.visitas) * 1000) / 10 : 0,
         custo_por_pedido_cents: m.pedidos && investido ? Math.round(investido / m.pedidos) : 0,
         campanhas: campanhas.length,
-        link_base: `${baseUrl}/l/${st.slug}`,
+        link_base: endereco.linkLoja(st, baseUrl),
         links: rastreio.linksDaLoja(baseUrl, st.slug),
       };
     });
@@ -557,9 +561,8 @@ router.delete('/stores/:id', requireMaster, (req, res) => {
 
 /** Link do WhatsApp para você enviar ao cliente. */
 /**
- * Domínio próprio da loja (ex.: ageo.praticasabores.com.br).
- * GET  → mostra o domínio atual e o passo a passo do DNS.
- * PATCH { dominio: "..." } → salva (vazio remove).
+ * Endereço curto da loja (ex.: paulistamarmitas.rohelari.com.br).
+ * GET → situação atual · PATCH { dominio } → salva (vazio remove) · POST conferir → testa.
  */
 /** Configurações guardadas de uma loja (diagnóstico: ver se sobrou algo de outro tipo de negócio). */
 router.get('/stores/:id/configuracoes', requireMaster, (req, res) => {
@@ -576,43 +579,47 @@ router.get('/stores/:id/configuracoes', requireMaster, (req, res) => {
   res.json({ ok: true, store_id: id, chaves: Object.keys(out), configuracoes: out });
 });
 
-router.get('/stores/:id/dominio', requireMaster, (req, res) => {
-  const st = listStores().find((x) => Number(x.id) === Number(req.params.id));
-  if (!st) return res.status(404).json({ error: 'Loja não encontrada.' });
-  const b = getSetting(st.id, 'business', {}) || {};
-  res.json({
+function respostaEndereco(st, e, motivo) {
+  const sufixo = `.${endereco.DOMINIO_BASE}`;
+  const daBase = e.dominio.endsWith(sufixo);
+  const padrao = (process.env.PUBLIC_URL || `https://${endereco.DESTINO}`).replace(/\/$/, '');
+  const link = endereco.linkLoja(st, padrao);
+  return {
     ok: true,
     slug: st.slug,
-    dominio: b.dominio || '',
-    dominio_canonico: 'loja-digital.onrender.com',
-    passos: [
-      `1) No painel do seu provedor de domínio, crie um CNAME: ${b.dominio || '<subdominio>'} → loja-digital.onrender.com`,
-      '2) No Render → seu serviço → Settings → Custom Domains → Add Custom Domain e digite o mesmo domínio',
-      '3) Espere a verificação (5 a 30 min). O certificado HTTPS sai sozinho.',
-      '4) Salve aqui o domínio para o app entregar a loja certa na raiz.',
-    ],
-    link_atual: {
-      cardapio: `${process.env.PUBLIC_URL || 'https://loja-digital.onrender.com'}/l/${st.slug}`,
-      painel: `${process.env.PUBLIC_URL || 'https://loja-digital.onrender.com'}/l/${st.slug}/admin`,
-    },
-  });
+    dominio: e.dominio,
+    subdominio: daBase ? e.dominio.slice(0, -sufixo.length) : e.dominio,
+    dominio_base: endereco.DOMINIO_BASE,
+    destino: endereco.DESTINO,
+    funcionando: e.ok,
+    conferido_em: e.conferido_em,
+    motivo: motivo || '',
+    link_atual: { cardapio: link, painel: `${link}/admin` },
+  };
+}
+
+router.get('/stores/:id/dominio', requireMaster, (req, res) => {
+  const st = getStoreById(req.params.id);
+  if (!st) return res.status(404).json({ error: 'Loja não encontrada.' });
+  res.json(respostaEndereco(st, endereco.ler(st.id)));
 });
 
 router.patch('/stores/:id/dominio', requireMaster, (req, res) => {
-  const st = listStores().find((x) => Number(x.id) === Number(req.params.id));
+  const st = getStoreById(req.params.id);
   if (!st) return res.status(404).json({ error: 'Loja não encontrada.' });
-  const bruto = String((req.body && req.body.dominio) || '').trim().toLowerCase();
-  const dominio = bruto
-    .replace(/^https?:\/\//, '')
-    .replace(/\/.*$/, '')
-    .replace(/^www\./, '');
-  if (dominio && !/^[a-z0-9.-]+\.[a-z]{2,}(\.[a-z]{2,})?$/.test(dominio)) {
-    return res.status(400).json({ error: 'Domínio inválido. Exemplo: ageo.praticasabores.com.br' });
+  try {
+    res.json(respostaEndereco(st, endereco.salvar(st.id, (req.body || {}).dominio)));
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
-  const b = getSetting(st.id, 'business', {}) || {};
-  setSetting(st.id, 'business', { ...b, dominio });
-  if (typeof global.__psLimparCacheDominios === 'function') global.__psLimparCacheDominios();
-  res.json({ ok: true, dominio });
+});
+
+/** Abre o endereço pela internet; só depois de dar certo os links passam a usá-lo. */
+router.post('/stores/:id/dominio/conferir', requireMaster, async (req, res) => {
+  const st = getStoreById(req.params.id);
+  if (!st) return res.status(404).json({ error: 'Loja não encontrada.' });
+  const e = await endereco.conferir(st.id);
+  res.json(respostaEndereco(st, e, e.motivo));
 });
 
 router.get('/stores/:id/share', requireMaster, (req, res) => {
@@ -620,7 +627,7 @@ router.get('/stores/:id/share', requireMaster, (req, res) => {
   if (!store) return res.status(404).json({ error: 'Loja não encontrada.' });
   const s = storeSummary(store);
   const origin = `${req.protocol}://${req.get('host')}`;
-  const menuUrl = origin + s.menu_path;
+  const menuUrl = endereco.linkLoja(store, origin);
   // Marca nova no link: o WhatsApp guarda a prévia antiga por link; assim ele
   // sempre busca a imagem atualizada (logo da loja) quando você compartilha.
   const marcaLink = Date.now().toString(36).slice(-4);
@@ -655,7 +662,7 @@ router.get('/stores/:id/share', requireMaster, (req, res) => {
 
   // "?v=" curto: força o WhatsApp a buscar uma prévia NOVA (ele guarda a antiga)
   const marca = Date.now().toString(36).slice(-4);
-  const linkPainelDono = `${origin}${s.admin_path}?v=${marca}`;
+  const linkPainelDono = `${menuUrl}/admin?v=${marca}`;
 
   const textoDono = ehServicos
     ? `Olá! Segue o acesso ao *painel administrativo* da ${s.name}. 🔐\n\n` +
@@ -674,7 +681,7 @@ router.get('/stores/:id/share', requireMaster, (req, res) => {
 
   res.json({
     menu_url: menuUrl,
-    admin_url: origin + s.admin_path,
+    admin_url: `${menuUrl}/admin`,
     text: textoCliente,
     text_customer: textoCliente,
     text_owner: textoDono,
@@ -993,8 +1000,8 @@ router.get('/stores/:id/cartao-acesso.png', requireMaster, async (req, res) => {
     const b = getSetting(store.id, 'business', {}) || {};
     const nome = (b.name || store.name || '').trim();
     const senha = require('./db').revealStorePassword(getSetting(store.id, 'admin', {})) || '';
-    const linkPainel = `${origin}${store.admin_path || `/l/${store.slug}/admin`}`;
-    const linkCliente = `${origin}/l/${store.slug}`;
+    const linkCliente = endereco.linkLoja(store, origin);
+    const linkPainel = `${linkCliente}/admin`;
 
     /* Imagem que vai junto do "link + senha" no WhatsApp: SÓ O LOGOTIPO da loja.
        Antes era um cartão com nome, link, senha e QR Code — o dono pediu para
@@ -1172,7 +1179,7 @@ router.get('/contratos', requireMaster, (req, res) => {
     const mensal = c ? c.valor_cents : 4000;
     const implantacao = c && c.implantacao_cents != null ? c.implantacao_cents : 10000;
     const dia = c ? c.dia_vencimento : 10;
-    const link = c ? `${origin}/contrato/${c.token}` : '';
+    const link = c ? `${endereco.origem(store.id, origin)}/contrato/${c.token}` : '';
     const texto = c
       ? `Olá! Segue o contrato de prestação de serviços da ${nome}. 📄\n\n` +
         `*Produção do link:* ${brl(implantacao)} (pagamento único)\n` +
@@ -1243,7 +1250,7 @@ router.get('/stores/:id/contrato/whatsapp', requireMaster, (req, res) => {
     style: 'currency',
     currency: 'BRL',
   });
-  const link = `${origin}/contrato/${c.token}`;
+  const link = `${endereco.origem(store.id, origin)}/contrato/${c.token}`;
   const text =
     `Olá! Segue o contrato de prestação de serviços da ${nome}. 📄\n\n` +
     `*Produção do link:* ${implantacao} (pagamento único)\n` +
@@ -1359,7 +1366,7 @@ router.get('/stores/:id/mensalidades/cobranca', requireMaster, (req, res) => {
     `Passando para lembrar da mensalidade de *${mesNome}* do sistema da ${nome}:\n` +
     `*${valor}* — vencimento todo dia ${r.dia_vencimento}.\n\n` +
     `Pode pagar por Pix (me peça a chave) e me enviar o comprovante por aqui.\n` +
-    (c ? `Contrato: ${origin}/contrato/${c.token}\n` : '') +
+    (c ? `Contrato: ${endereco.origem(store.id, origin)}/contrato/${c.token}\n` : '') +
     `\nQualquer dúvida é só chamar. Obrigado!`;
   res.json({ text, whatsapp_url: `https://wa.me/?text=${encodeURIComponent(text)}`, ...r });
 });

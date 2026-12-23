@@ -296,7 +296,7 @@ function resumo({ storeId = null, dias = 7 } = {}) {
 
 /** Link rastreado pronto para colar no anúncio. */
 function linkRastreado(baseUrl, slug, { source = 'meta', medium = 'cpc', campaign = '', content = '' }) {
-  const u = new URL(`${baseUrl}/l/${slug}`);
+  const u = new URL(require('./endereco').linkPorSlug(slug, baseUrl));
   u.searchParams.set('utm_source', source || 'meta');
   if (medium) u.searchParams.set('utm_medium', medium);
   if (campaign) u.searchParams.set('utm_campaign', campaign);
@@ -326,7 +326,7 @@ function linksDaLoja(baseUrl, slug) {
       url: linkRastreado(baseUrl, slug, { source: cfg.source, medium: cfg.medium, campaign: cfg.campanha }),
     };
   }
-  saida.limpo = { rotulo: 'Link limpo (sem etiqueta)', url: `${baseUrl}/l/${slug}` };
+  saida.limpo = { rotulo: 'Link limpo (sem etiqueta)', url: require('./endereco').linkPorSlug(slug, baseUrl) };
   return saida;
 }
 

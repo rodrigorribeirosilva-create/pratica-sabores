@@ -63,7 +63,7 @@ Aba **Environment** → **Add Environment Variable** (uma por uma):
 | `DATA_DIR` | `/var/data` |
 | `UPLOAD_DIR` | `/var/data/uploads` |
 | `MASTER_PASSWORD` | *(a senha que você quer para o /master)* |
-| `ADMIN_PASSWORD` | *(senha inicial da Prática Sabores — pode ser `pratica123`)* |
+| `ADMIN_PASSWORD` | *(senha inicial da Prática Sabores — use uma forte)* |
 | `NODE_ENV` | `production` |
 
 **Save changes.**

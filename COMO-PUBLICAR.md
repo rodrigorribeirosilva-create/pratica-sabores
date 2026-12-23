@@ -101,7 +101,7 @@ adicionar o disco, sem refazer nada).
 ## Passo 4 — Configurar o negócio (5 minutos, uma vez só)
 
 1. Abra **`https://seu-link.onrender.com/admin`**
-2. Entre com a senha que você definiu em `ADMIN_PASSWORD` (ou `pratica123`, se não definiu).
+2. Entre com a senha que você definiu em `ADMIN_PASSWORD`.
 3. **Configurações › Segurança**: troque a senha.
 4. **Configurações › Dados do negócio**: nome, slogan, endereço, **WhatsApp que recebe os pedidos**
    (com DDD — ex.: `48 98888-7777`). Sem isso os pedidos vão para um número de exemplo.

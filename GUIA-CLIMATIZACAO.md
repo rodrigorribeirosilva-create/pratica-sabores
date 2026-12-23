@@ -9,7 +9,7 @@ Terceiro modelo, ao lado de **cardápio** (Prática Sabores) e **catálogo** (MD
 |---|---|
 | Página para o cliente agendar | https://loja-digital.onrender.com/l/henrique-borges |
 | Painel da empresa | https://loja-digital.onrender.com/l/henrique-borges/admin |
-| Senha inicial do painel | `henrique2026` |
+| Senha inicial do painel | definida em `/master` (não fica neste arquivo) |
 | Contrato de mensalidade | https://loja-digital.onrender.com/contrato/2mAGUSrFPlgB |
 | Master (você) | https://loja-digital.onrender.com/master |
 

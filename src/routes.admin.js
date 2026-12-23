@@ -355,6 +355,7 @@ router.get('/settings', requireAuth, (req, res) => {
   const admin = getSetting(req.store.id, 'admin', {});
   res.json({
     store: { slug: req.store.slug, name: req.store.name },
+    site_url: require('./endereco').origem(req.store.id, ''),
     business: getSetting(req.store.id, 'business', {}),
     delivery: getSetting(req.store.id, 'delivery', {}),
     payments: getSetting(req.store.id, 'payments', []),
@@ -613,6 +614,35 @@ router.patch('/orders/:id/phone', requireAuth, (req, res) => {
   const info = db.prepare('UPDATE orders SET phone = ? WHERE id = ? AND store_id = ?').run(phone, req.params.id, req.store.id);
   if (!info.changes) return res.status(404).json({ error: 'Pedido não encontrado.' });
   res.json({ ok: true, phone });
+});
+
+// Paulista Marmitas: grava o valor combinado com o cliente (itens e entrega).
+router.patch('/orders/:id/valores', requireAuth, (req, res) => {
+  if (req.store.slug !== require('./paulista-marmitas').SLUG) return res.status(404).json({ error: 'Rota não encontrada.' });
+  const o = db.prepare('SELECT * FROM orders WHERE id = ? AND store_id = ?').get(req.params.id, req.store.id);
+  if (!o) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  const itens = JSON.parse(o.items_json || '[]');
+  const { precos = {}, taxa } = req.body || {};
+  const valido = (v) => /^\d[\d.]*(,\d{1,2})?$|^\d+\.\d{1,2}$/.test(String(v).trim());
+  for (const [pos, valor] of Object.entries(precos)) {
+    const item = itens[Number(pos)];
+    if (!item || !item.a_combinar || String(valor).trim() === '') continue;
+    const cents = valido(valor) ? parseMoneyToCents(String(valor)) : 0;
+    if (cents <= 0) return res.status(400).json({ error: `Informe um valor válido para ${item.name}.` });
+    item.price_cents = cents;
+    delete item.a_combinar;
+  }
+  let fee = o.fee_cents;
+  const comTaxa = itens.find((i) => i.taxa_a_combinar);
+  if (comTaxa && taxa !== undefined && String(taxa).trim() !== '') {
+    if (!valido(taxa)) return res.status(400).json({ error: 'Informe uma taxa de entrega válida (0 para grátis).' });
+    fee = parseMoneyToCents(String(taxa));
+    delete comTaxa.taxa_a_combinar;
+  }
+  const subtotal = itens.reduce((n, i) => n + i.price_cents * i.qty, 0);
+  db.prepare('UPDATE orders SET items_json = ?, subtotal_cents = ?, fee_cents = ?, total_cents = ? WHERE id = ? AND store_id = ?')
+    .run(JSON.stringify(itens), subtotal, fee, subtotal + fee, o.id, req.store.id);
+  res.json({ ok: true });
 });
 
 router.patch('/orders/:id/status', requireAuth, (req, res) => {

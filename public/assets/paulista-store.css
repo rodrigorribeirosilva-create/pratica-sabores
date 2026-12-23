@@ -22,11 +22,7 @@ body.paulista-visual :focus-visible { outline: 3px solid var(--pm-ink); outline-
 
 /* topo */
 body.paulista-visual .site-header { background: #fffdf6; backdrop-filter: none; border-bottom-color: var(--pm-line); }
-body.paulista-visual .brand-logo,
-body.paulista-visual #headerCartBtn,
-body.paulista-visual .cart-bar,
-body.paulista-visual .drawer,
-body.paulista-visual .drawer-backdrop { display: none; }
+body.paulista-visual .brand-logo { display: none; }
 body.paulista-visual .brand-name { font-family: var(--pm-display); font-weight: 400; font-size: 17px; letter-spacing: -.01em; color: var(--pm-red); }
 body.paulista-visual .brand-sub { margin-top: 0; font-size: 12px; font-weight: 500; color: #6b5a50; }
 
@@ -115,3 +111,30 @@ body.paulista-visual .site-footer { padding: 20px 0 44px; color: #6b5a50; font-s
   body.paulista-visual .card:not(:first-child) .card-body { padding: 16px; }
   body.paulista-visual .card:not(:first-child) .pm-btn { padding: 10px 8px; font-size: 14px; }
 }
+
+/* carrinho e finalização */
+body.paulista-visual .header-actions { display: flex; align-items: center; gap: 8px; }
+body.paulista-visual #headerCartBtn { min-height: 44px; border-radius: 10px; border-color: var(--pm-red); color: var(--pm-red); background: #fff; }
+body.paulista-visual .card .add-btn,
+body.paulista-visual .card .stepper,
+body.paulista-visual .card .montar-wrap { flex: 1 1 100%; justify-content: center; min-height: 46px; }
+body.paulista-visual .card .add-btn { border-radius: 10px; background: var(--pm-red); color: #fff; font-size: 15px; font-weight: 700; }
+body.paulista-visual .card .add-btn:hover { background: var(--pm-red-dark); }
+body.paulista-visual .card .add-btn.stock-disabled { background: #eee5da; color: #6b5a50; }
+body.paulista-visual .card .montar-wrap .add-btn { width: 100%; }
+body.paulista-visual .card .stepper { justify-content: space-between; border-radius: 10px; }
+body.paulista-visual .card .pm-consultar { border-color: var(--pm-line); color: var(--pm-ink); }
+body.paulista-visual .card .pm-consultar:hover { background: var(--pm-ink); border-color: var(--pm-ink); color: #fff; }
+body.paulista-visual .drawer-head h2 { font-family: var(--pm-display); font-weight: 400; }
+body.paulista-visual .drawer-foot .btn-primary { background: var(--pm-green); }
+body.paulista-visual #menuTitle { scroll-margin-top: 90px; }
+body.paulista-visual #cartBarBtn { background: var(--pm-yellow); color: var(--pm-ink); }
+@media (max-width: 619px) {
+  .pm-topo { width: 44px; padding: 0; }
+  .pm-topo span { display: none; }
+}
+@media (min-width: 620px) {
+  body.paulista-visual .card:first-child .add-btn,
+  body.paulista-visual .card:first-child .stepper { flex: 0 0 200px; }
+}
+body.paulista-visual .drawer:not(.open) { box-shadow: none; }

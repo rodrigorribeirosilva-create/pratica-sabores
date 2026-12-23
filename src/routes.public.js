@@ -6,6 +6,7 @@ const {
   normalizeWhatsapp,
   orderCode,
   buildWhatsappMessage,
+  brl,
 } = require('./helpers');
 const { limparMarca, baixarImagem } = require('./marca');
 const { resolveUploadDir } = require('./paths');
@@ -351,11 +352,6 @@ router.post(
           return res.status(409).json({ error: `${p.name} está esgotado no momento. Remova o produto do carrinho para continuar.` });
         }
 
-        // Paulista Marmitas: item sem preço nunca vira pedido de R$ 0,00.
-        if (!p.price_cents && store.slug === require('./paulista-marmitas').SLUG) {
-          return res.status(400).json({ error: `Consulte o valor de ${p.name} pelo WhatsApp da loja.` });
-        }
-
         let montagem = null;
         try {
           montagem = p.opcoes_json ? JSON.parse(p.opcoes_json) : null;
@@ -486,9 +482,19 @@ router.post(
       }
       const total_cents = subtotal_cents + fee_cents;
 
+      // Paulista Marmitas: item sem preço entra como "a combinar", nunca como R$ 0,00.
+      const paulista = require('./paulista-marmitas');
+      if (store.slug === paulista.SLUG) {
+        paulista.marcarPendencias(resolved, { fulfillment, neighborhood, taxaCents: fee_cents });
+      }
+      const valorPendente = resolved.some((i) => i.a_combinar || i.taxa_a_combinar);
+
       const pay = payments.find(
         (p) => (payment_id && p.id === payment_id) || p.label === payment_method || p.id === payment_method
       );
+      if (valorPendente && pay && ehCartaoOnline(pay)) {
+        return res.status(400).json({ error: 'O valor deste pedido ainda será combinado. Escolha outra forma de pagamento.' });
+      }
       let paymentLabel = pay ? pay.label : payment_method;
       if (pay && pay.instructions) paymentLabel += ` (${pay.instructions})`;
       // detalhe escolhido pelo cliente: "troco para R$ 100,00", "débito na entrega"…
@@ -536,7 +542,7 @@ router.post(
       const business = getSetting(store.id, 'business', {});
 
       const totalStr = (total_cents / 100).toFixed(2);
-      const payUrl = pay && pay.pay_url
+      const payUrl = pay && pay.pay_url && !valorPendente
         ? pay.pay_url
             .replace(/\{valor\}/g, totalStr)
             .replace(/\{codigo\}/g, code)
@@ -578,6 +584,7 @@ router.post(
           desconto_pct: cfgDesconto.ativo ? cfgDesconto.desconto_pct : 0,
           fee_cents,
           total_cents,
+          ...(valorPendente ? { total_texto: paulista.valoresACombinar(resolved, order, brl).total } : {}),
           fulfillment,
           period,
           payment_method: order.payment_method,
