@@ -373,7 +373,7 @@ router.get('/trafego', requireMaster, (req, res) => {
   try {
     const dias = Math.max(1, Math.min(365, Number(req.query.dias) || 7));
     const resumo = rastreio.resumo({ dias });
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const baseUrl = endereco.base(req);
     const lojas = listStores().map((st) => {
       const m = resumo.por_loja[st.id] || { visitas: 0, pessoas: 0, cliques: 0, pedidos: 0, valor: 0 };
       const campanhas = resumo.campanhas.filter((c) => c.store_id === st.id);
@@ -435,7 +435,7 @@ router.post('/campanhas', requireMaster, (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))`
     )
     .run(store.id, nome.slice(0, 60), plataforma, utm, gasto, b.ativo === false ? 0 : 1, String(b.obs || '').slice(0, 200));
-  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const baseUrl = endereco.base(req);
   res.status(201).json({
     ok: true,
     campanha: { id: info.lastInsertRowid, link: rastreio.linkRastreado(baseUrl, store.slug, { source: plataforma, medium: 'cpc', campaign: utm }) },
@@ -584,7 +584,7 @@ router.get('/stores/:id/configuracoes', requireMaster, (req, res) => {
 function respostaEndereco(st, e, motivo) {
   const sufixo = `.${endereco.DOMINIO_BASE}`;
   const daBase = e.dominio.endsWith(sufixo);
-  const padrao = (process.env.PUBLIC_URL || `https://${endereco.DESTINO}`).replace(/\/$/, '');
+  const padrao = (process.env.PUBLIC_URL || endereco.SITE).replace(/\/$/, '');
   const link = endereco.linkLoja(st, padrao);
   return {
     ok: true,
@@ -637,7 +637,7 @@ router.get('/stores/:id/share', requireMaster, (req, res) => {
   const store = getStoreById(req.params.id);
   if (!store) return res.status(404).json({ error: 'Loja não encontrada.' });
   const s = storeSummary(store);
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = endereco.base(req);
   const menuUrl = endereco.linkLoja(store, origin);
   // Marca nova no link: o WhatsApp guarda a prévia antiga por link; assim ele
   // sempre busca a imagem atualizada (logo da loja) quando você compartilha.
@@ -1007,7 +1007,7 @@ router.get('/stores/:id/cartao-acesso.png', requireMaster, async (req, res) => {
 
     prepararFontes();
     const QRCode = require('qrcode');
-    const origin = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const origin = endereco.base(req);
     const b = getSetting(store.id, 'business', {}) || {};
     const nome = (b.name || store.name || '').trim();
     const senha = require('./db').revealStorePassword(getSetting(store.id, 'admin', {})) || '';
@@ -1181,7 +1181,7 @@ router.post('/stores/:id/contrato/renovar', requireMaster, (req, res) => {
 
 /** Todos os contratos num só lugar (aba "Contratos" do master). */
 router.get('/contratos', requireMaster, (req, res) => {
-  const origin = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const origin = endereco.base(req);
   const lista = listStores().map((store) => {
     const business = getSetting(store.id, 'business', {}) || {};
     const c = db.prepare('SELECT * FROM contratos WHERE store_id = ? ORDER BY id DESC LIMIT 1').get(store.id);
@@ -1255,7 +1255,7 @@ router.get('/stores/:id/contrato/whatsapp', requireMaster, (req, res) => {
   if (!c) return res.status(404).json({ error: 'Crie o contrato primeiro.' });
   const business = getSetting(store.id, 'business', {});
   const nome = business.name || store.name;
-  const origin = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const origin = endereco.base(req);
   const valor = (c.valor_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const implantacao = ((c.implantacao_cents == null ? 10000 : c.implantacao_cents) / 100).toLocaleString('pt-BR', {
     style: 'currency',
@@ -1371,7 +1371,7 @@ router.get('/stores/:id/mensalidades/cobranca', requireMaster, (req, res) => {
   const mesNome = new Date(Number(ano), Number(mes) - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
   const valor = (r.valor_cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const c = r.contrato;
-  const origin = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const origin = endereco.base(req);
   const text =
     `Olá! Tudo bem? 😊\n\n` +
     `Passando para lembrar da mensalidade de *${mesNome}* do sistema da ${nome}:\n` +

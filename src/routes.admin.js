@@ -355,7 +355,7 @@ router.get('/settings', requireAuth, (req, res) => {
   const admin = getSetting(req.store.id, 'admin', {});
   res.json({
     store: { slug: req.store.slug, name: req.store.name },
-    site_url: require('./endereco').origem(req.store.id, ''),
+    site_url: require('./endereco').linkLoja(req.store, require('./endereco').base(req)),
     business: getSetting(req.store.id, 'business', {}),
     delivery: getSetting(req.store.id, 'delivery', {}),
     payments: getSetting(req.store.id, 'payments', []),

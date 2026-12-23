@@ -58,7 +58,7 @@ function pagina(req, res) {
   const assinado = c.status === 'assinado';
   const cor = business.theme_color || '#1e6b4f';
   const logo = business.logo_url ? `<img src="${esc(business.logo_url)}" alt="" class="logo">` : '';
-  const baseSite = (process.env.PUBLIC_URL || `${req_proto(req)}://${req.get('host')}`).replace(/\/$/, '');
+  const baseSite = require('./endereco').base(req);
   const logoAbs = business.logo_url
     ? (String(business.logo_url).startsWith('http') ? business.logo_url : baseSite + business.logo_url)
     : '';
@@ -91,7 +91,7 @@ function pagina(req, res) {
   const servicos = doc.servicos.map((t) => `<li>${esc(t)}</li>`).join('');
   const extras = doc.extras ? `<p style="font-size:14px;color:#3b423a">${esc(doc.extras)}</p>` : '';
 
-  const base = (process.env.PUBLIC_URL || `${req_proto(req)}://${req.get('host')}`).replace(/\/$/, '');
+  const base = require('./endereco').base(req);
   const pdfLink = `${base}/contrato/${c.token}/pdf`;
   const numero = (doc.contratadoDados.whatsapp || '').replace(/\D/g, '');
   const whatsUrl = numero
@@ -507,7 +507,7 @@ function pdf(req, res) {
     p.fill('#20261f').font('Helvetica').fontSize(10).text('Aceite eletrônico da contratante: ', 54, p.y + 16, { continued: true });
     p.fill('#9aa096').text('__________________________________');
     p.moveDown(1);
-    const base = (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const base = require('./endereco').base(req);
     p.fill('#5a6157').fontSize(8).text(`Aguardando assinatura pelo link: ${base}/contrato/${c.token}`, 54, p.y + 8);
   }
 
