@@ -2223,8 +2223,8 @@
     if (hint) hint.textContent = `· link do ${SEG.word} desta loja`;
     const txt = el('menuLinkText');
     if (txt) {
-      const curto = `${location.host}${API_PREFIX}/`;
-      txt.innerHTML = `${esc(location.protocol + '//')}<b>${esc(curto)}</b>`;
+      const [protocolo, curto] = url.split('//');
+      txt.innerHTML = `${esc(protocolo + '//')}<b>${esc(curto)}</b>`;
     }
     const msg = `${loja} — ${SEG.brandSuffix} 😊\nConfira e peça por aqui: ${url}`;
     state.shareMsg = msg;

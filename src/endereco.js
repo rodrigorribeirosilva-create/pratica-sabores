@@ -14,10 +14,12 @@ const { getSetting, setSetting, listStores } = require('./db');
 
 const DOMINIO_BASE = (process.env.DOMINIO_BASE || 'rohelari.com.br').trim().toLowerCase();
 const DESTINO = 'loja-digital.onrender.com';
+/** Endereço da plataforma: é o que sai nos links, mesmo aberta pelo endereço antigo do Render. */
+const SITE = 'https://digital.rohelari.com.br';
 const CHAVE = 'endereco';
 /** Identifica este servidor no /healthz: é assim que a conferência sabe que chegou aqui. */
 const INSTANCIA = crypto.randomUUID();
-const RESERVADOS = ['www', 'admin', 'master', 'api', 'mail', 'ftp', 'smtp', 'painel'];
+const RESERVADOS = ['www', 'admin', 'master', 'api', 'mail', 'ftp', 'smtp', 'painel', 'digital'];
 
 function limpar(d) {
   return String(d || '')
@@ -128,6 +130,12 @@ async function exigirLivre(dominio, estrito) {
   if (estrito) throw Object.assign(new Error('Não consegui confirmar se esse nome está livre. Tente de novo em instantes.'), { amigavel: true });
 }
 
+/** Início dos links que vão para o cliente (sem barra no fim). */
+function base(req) {
+  if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.replace(/\/$/, '');
+  return req.hostname === DESTINO ? SITE : `${req.protocol}://${req.get('host')}`;
+}
+
 /** Origem dos links da loja: "https://endereço-curto" se já conferido; senão, a informada. */
 function origem(storeId, padrao) {
   const e = ler(storeId);
@@ -145,4 +153,4 @@ function linkPorSlug(slug, padrao) {
   return st ? linkLoja(st, padrao) : `${padrao}/l/${slug}`;
 }
 
-module.exports = { DOMINIO_BASE, DESTINO, INSTANCIA, normalizar, ler, salvar, conferir, exigirLivre, exigirSemRepeticao, origem, linkLoja, linkPorSlug };
+module.exports = { DOMINIO_BASE, DESTINO, SITE, base, INSTANCIA, normalizar, ler, salvar, conferir, exigirLivre, exigirSemRepeticao, origem, linkLoja, linkPorSlug };

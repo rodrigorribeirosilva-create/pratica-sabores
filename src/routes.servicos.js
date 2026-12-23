@@ -1059,7 +1059,8 @@ admin.get('/equipamentos/:id/lembrete', requireAuth, (req, res) => {
   if (!e) return res.status(404).json({ error: 'Equipamento não encontrado.' });
   const b = lojaBusiness(req);
   const nome = b.name || req.store.name;
-  const link = `${(process.env.PUBLIC_URL || req.get('x-forwarded-host') ? `https://${req.get('x-forwarded-host') || req.get('host')}` : '').replace(/\/$/, '')}/l/${req.store.slug}`;
+  const endereco = require('./endereco');
+  const link = endereco.linkLoja(req.store, endereco.base(req));
   const quando = e.prox_limpeza || e.prox_manutencao;
   const texto =
     `Olá, ${e.cliente_nome || 'tudo bem'}! Aqui é da ${nome} 😊\n\n` +

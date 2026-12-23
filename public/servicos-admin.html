@@ -766,6 +766,11 @@
     })
     .catch(function () {});
   var $ = function (id) { return document.getElementById(id); };
+  // aberto pelo endereço antigo do Render, o link sai com o endereço novo (igual a src/endereco.js)
+  function linkDaLoja() {
+    var site = location.hostname === 'loja-digital.onrender.com' ? 'https://digital.rohelari.com.br' : location.origin;
+    return site + location.pathname.replace(/\/admin\/?$/, '');
+  }
   var S = { painel: null, clientes: [], servicos: [], equipamentos: [], agenda: [], prof: [], negocio: {}, filtro: 'abertos', aba: 'hoje' };
 
   /** Manhã / Tarde / Noite a partir do horário. */
@@ -979,7 +984,7 @@
     $('empZap').value = S.negocio.whatsapp || '';
     $('empInsta').value = S.negocio.instagram || '';
     $('empSobre').value = S.negocio.about || '';
-    var link = location.origin + location.pathname.replace(/\/admin\/?$/, '');
+    var link = linkDaLoja();
     $('linkPublico').textContent = link;
     $('btnEnviarLink').href = 'https://wa.me/?text=' + encodeURIComponent(
       (ehBarbearia()
@@ -2560,7 +2565,7 @@
       // link só com a agenda deste barbeiro (para ele colocar na bio/status)
       var p2 = (S.equipe || []).filter(function (x) { return x.id === Number(id); })[0];
       if (!p2) return;
-      var base = location.origin + location.pathname.replace(/\/admin\/?$/, '') + '/?barbeiro=' + p2.id;
+      var base = linkDaLoja() + '/?barbeiro=' + p2.id;
       var nomeLoja = (S.negocio && S.negocio.name) || 'nossa loja';
       var texto = 'Olá! Para agendar um horário com ' + p2.nome + ' é só clicar no link abaixo 👇\n' + base;
       abrirSheet('Link de ' + p2.nome,

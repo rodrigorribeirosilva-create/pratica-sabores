@@ -1300,8 +1300,8 @@
         <div class="actions">
           <button class="btn btn-sm entrar" data-act="entrar" title="Abrir o painel desta loja já logado, sem digitar a senha do cliente">Entrar no painel agora</button>
           <button class="btn btn-sm main" data-act="copy-menu">${ehServ ? 'Copiar link de agendamento' : `Copiar link do ${palavra}`}</button>
-          <a class="btn btn-sm" href="${esc(s.site_url || s.menu_path)}" target="_blank" rel="noopener">${ehServ ? 'Ver página de agendamento' : `Ver ${palavra}`}</a>
-          <a class="btn btn-sm" href="${esc(s.admin_path)}" target="_blank" rel="noopener">${ehServ ? 'Abrir painel de serviços' : 'Abrir painel'}</a>
+          <a class="btn btn-sm" href="${esc(linkDaLoja(s))}" target="_blank" rel="noopener">${ehServ ? 'Ver página de agendamento' : `Ver ${palavra}`}</a>
+          <a class="btn btn-sm" href="${esc(SITE + s.admin_path)}" target="_blank" rel="noopener">${ehServ ? 'Abrir painel de serviços' : 'Abrir painel'}</a>
           <button class="btn btn-sm" data-act="share">${ehServ ? 'Mandar link de agendamento' : `Mandar ${palavra} ao cliente`}</button>
           <button class="btn btn-sm muted" data-act="share-owner">Mandar acesso do painel (link + senha)</button>
           <button class="btn btn-sm muted" data-act="contrato">Contrato de mensalidade</button>
@@ -1525,7 +1525,7 @@
       };
       const { store } = await api('/api/master/stores', { method: 'POST', body: JSON.stringify(payload) });
       el('newStoreForm').reset();
-      toast('Loja criada! Link: ' + store.menu_path);
+      toast('Loja criada! Link: ' + linkDaLoja(store));
       document.querySelector('.tab[data-tab="stores"]').click();
       await loadStores();
     } catch (err) {
@@ -1810,13 +1810,16 @@
    * com o código novo ele é obrigado a buscar a imagem de novo (senão fica
    * aquele quadro vazio/branco que ele guardou antes).
    */
+  /** Aberto pelo endereço antigo do Render, os links saem com o endereço novo (igual a src/endereco.js). */
+  const SITE = location.hostname === 'loja-digital.onrender.com' ? 'https://digital.rohelari.com.br' : location.origin;
+
   /** Link público da loja: o endereço curto, se já estiver funcionando. */
   function linkDaLoja(s) {
-    return s.site_url || location.origin + s.menu_path;
+    return s.site_url || SITE + s.menu_path;
   }
   function origemDaLoja(id) {
     const s = (window.__lojas || []).find((x) => String(x.id) === String(id));
-    return (s && s.site_url) || location.origin;
+    return (s && s.site_url) || SITE;
   }
 
   function linkNovo() {
