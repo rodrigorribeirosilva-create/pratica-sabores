@@ -150,6 +150,8 @@
   .end-linha:focus-within { border-color: var(--green); }
   .end-linha input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; padding: 13px 0 13px 14px; font-size: 16px; font-family: inherit; }
   .end-linha span { display: flex; align-items: center; padding: 0 12px 0 2px; font-size: 14px; color: #5a6157; white-space: nowrap; }
+  .end-auto { margin-top: 16px; border-top: 1px solid #eceee9; padding-top: 14px; font-size: 13.5px; color: #3b423a; }
+  .end-auto summary { cursor: pointer; font-weight: 700; color: var(--green); padding: 6px 0; }
   .end-passos { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.65; color: #3b423a; }
   .end-passos li { margin-bottom: 10px; }
   .end-passos code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; background: #f2f4ef; border-radius: 6px; padding: 2px 6px; word-break: break-all; }
@@ -2069,7 +2071,11 @@
   const em = el('enderecoModal');
   el('enderecoFechar').addEventListener('click', () => { em.hidden = true; });
 
+  let enderecoAberto = null;
+  let vigiaEndereco = null;
+
   async function abrirEndereco(id) {
+    enderecoAberto = id;
     const store = (window.__lojas || []).find((s) => String(s.id) === String(id));
     el('enderecoTitulo').textContent = `Endereço curto · ${store ? store.name : ''}`;
     el('enderecoBody').innerHTML = '<p class="muted-sm">Carregando…</p>';
@@ -2079,18 +2085,39 @@
 
   function desenharEndereco(id, d) {
     const proprio = d.dominio && d.subdominio === d.dominio; // domínio do próprio cliente
+    // com as chaves no Render, o servidor cadastra tudo sozinho
+    const auto = d.automatico && !proprio;
+    const ligando = auto && (d.etapa === 'ligando' || d.etapa === 'aguardando');
+    const aviso = auto
+      ? ligando
+        ? ['Ligando o endereço…', 'Costuma levar alguns minutos. Pode fechar esta janela, que continua sozinho.']
+        : ['O endereço ainda não está ligado.', esc(d.erro || 'Toque em "Tentar de novo".')]
+      : [
+          d.motivo === 'outro_site' ? 'Esse endereço ainda abre outro site.' : d.motivo === 'nao_abre' ? 'Esse endereço ainda não abre.' : 'Falta ligar o endereço.',
+          d.motivo ? 'Confira os passos abaixo. Depois de salvar no Cloudflare e no Render pode levar alguns minutos.' : 'Faça os passos abaixo uma única vez.',
+        ];
     const situacao = !d.dominio
       ? ''
       : d.funcionando
       ? `<div class="ok-box"><strong>Funcionando ✓</strong>Todos os links desta loja já saem com <b>${esc(d.dominio)}</b>.</div>`
-      : `<div class="warn-box"><b>${
-          d.motivo === 'outro_site'
-            ? 'Esse endereço ainda abre outro site.'
-            : d.motivo === 'nao_abre'
-            ? 'Esse endereço ainda não abre.'
-            : 'Falta ligar o endereço.'
-        }</b> ${d.motivo ? 'Confira os passos abaixo. Depois de salvar no Cloudflare e no Render pode levar alguns minutos.' : 'Faça os passos abaixo uma única vez.'} Enquanto isso, os links continuam com o endereço antigo.</div>`;
-    const passos = d.dominio && !d.funcionando
+      : `<div class="warn-box" role="status"><b>${aviso[0]}</b> ${aviso[1]} Enquanto isso, os links continuam com o endereço antigo.</div>`;
+    const ajudaAuto = d.automatico
+      ? ''
+      : `<details class="end-auto"><summary>Quero só digitar o nome e ligar sozinho</summary>
+          <p>Faça isto uma vez. Depois vale para todas as lojas deste painel.</p>
+          <ol class="end-passos">
+            <li><b>No Render</b>: Account Settings › API Keys › Create API key. Em Services, na primeira linha (<b>Web and private services</b>), escolha <b>Read &amp; write</b>. Copie a chave.</li>
+            <li><b>No Cloudflare</b>: My Profile › API Tokens › Create Token › modelo <b>Edit zone DNS</b>. Acrescente a permissão <b>Zone › Zone › Read</b> e escolha só <code>${esc(d.dominio_base)}</code>. Copie o token.</li>
+            <li><b>No Render</b>, abra <code>loja-digital</code> › Environment e crie as duas variáveis:<br>
+              <code>RENDER_API_KEY</code> <button class="btn btn-sm" type="button" data-copiar="RENDER_API_KEY">Copiar</button><br>
+              <code>CLOUDFLARE_API_TOKEN</code> <button class="btn btn-sm" type="button" data-copiar="CLOUDFLARE_API_TOKEN">Copiar</button><br>
+              Salve. O sistema reinicia e já liga os endereços pendentes.</li>
+          </ol>
+          <p>Essas chaves são como senhas: cole só no Render, nunca em conversa ou foto.</p>
+        </details>`;
+    const passos = auto && d.dominio && !d.funcionando
+      ? ligando ? '' : '<button class="btn btn-primary btn-block" type="button" id="enderecoConferir">Tentar de novo</button>'
+      : d.dominio && !d.funcionando
       ? `<ol class="end-passos">
           <li><b>No Render</b>, abra <code>loja-digital</code> › Settings › Custom Domains › Add Custom Domain e coloque:<br><code>${esc(d.dominio)}</code>
             <button class="btn btn-sm" type="button" data-copiar="${esc(d.dominio)}">Copiar</button></li>
@@ -2109,7 +2136,25 @@
         <button class="btn btn-block" type="submit">Salvar endereço</button>
       </form>
       ${passos}
-      ${d.dominio ? '<button class="btn btn-danger btn-block" type="button" id="enderecoRemover">Remover endereço curto</button>' : ''}`;
+      ${d.dominio ? '<button class="btn btn-danger btn-block" type="button" id="enderecoRemover">Remover endereço curto</button>' : ''}
+      ${ajudaAuto}`;
+
+    // acompanha sozinho enquanto liga (sem apagar o que estiver sendo digitado)
+    clearTimeout(vigiaEndereco);
+    if (ligando) {
+      const vigiar = async () => {
+        if (em.hidden || enderecoAberto !== id) return;
+        const novo = await api(`/api/master/stores/${id}/dominio`).catch(() => null);
+        if (em.hidden || enderecoAberto !== id) return;
+        if (novo && (novo.funcionando || novo.dominio !== d.dominio || (novo.etapa !== 'ligando' && novo.etapa !== 'aguardando'))) {
+          desenharEndereco(id, novo);
+          if (novo.funcionando) { toast('Endereço no ar.'); loadStores(); }
+          return;
+        }
+        vigiaEndereco = setTimeout(vigiar, 5000);
+      };
+      vigiaEndereco = setTimeout(vigiar, 5000);
+    }
 
     const entrada = el('enderecoSub');
     // quem digita um domínio completo (cliente com domínio próprio) não precisa do final
@@ -2135,8 +2180,9 @@
     el('enderecoForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (!entrada.value.trim()) return toast('Digite o nome do endereço.', 'error');
+      if (d.funcionando && entrada.value.trim().toLowerCase() !== d.subdominio && !confirm(`Trocar ${d.dominio}?\n\nQuem já recebeu esse link não vai mais conseguir abrir a loja por ele.`)) return;
       const r = await enviar(ev.target.querySelector('button'), 'Salvando…', base, { method: 'PATCH', body: JSON.stringify({ dominio: entrada.value }) });
-      if (r) toast('Endereço salvo.');
+      if (r) toast(r.automatico && !r.funcionando && r.etapa ? 'Endereço salvo. Ligando…' : 'Endereço salvo.');
     });
     const conferir = el('enderecoConferir');
     if (conferir) conferir.addEventListener('click', () => enviar(conferir, 'Conferindo…', `${base}/conferir`, { method: 'POST' }));
