@@ -988,111 +988,11 @@ function init() {
     console.warn('[db] mdn logo:', e.message);
   }
 
-  // Branding Patroas Lanches (loja existente em produção).
+  // Paulista Marmitas: assume, uma única vez, o endereço da antiga Patroas Lanches.
   try {
-    const pl = db.prepare('SELECT id FROM stores WHERE slug = ?').get('comida-marmitas-lanches-doces');
-    if (pl) {
-      const b = getSetting(pl.id, 'business', {});
-      // Aplica branding apenas como padrão inicial; não sobrescreve o que o admin já configurou.
-      const defaults = {
-        name: 'Patroas Lanches',
-        tagline: 'O verdadeiro sabor gaúcho',
-        logo_url: '/img/patroas-lanches/logo.png',
-        whatsapp: '5548999263717',
-        instagram: '@aspatroaslanches20',
-        email: 'lanchesaspatroas@gmail.com',
-        theme_color: '#1f1f1f',
-        accent_color: '#e84c8f',
-      };
-      const next = { ...b };
-      for (const [k, v] of Object.entries(defaults)) {
-        const cur = next[k];
-        if (cur === undefined || cur === null || String(cur).trim() === '') next[k] = v;
-      }
-      setSetting(pl.id, 'business', next);
-      const curName = String(pl.name || '').trim();
-      if (!curName || curName.toLowerCase().includes('comida')) {
-        db.prepare('UPDATE stores SET name = ? WHERE id = ?').run('Patroas Lanches', pl.id);
-      }
-      // whatsapp fica em business settings (stores não tem coluna whatsapp)
-      // Cardápio Patroas Lanches: substitui marmitas antigas/padrão pelo menu enviado (deploy).
-      const produtos = [
-          { name: 'Dog salsicha', description: 'Salsicha, milho, muçarela, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 1490, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 1 },
-          { name: 'Dog salsicha duplo', description: 'Duas salsichas, molho, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 1690, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 2 },
-          { name: 'Dog frango', description: 'Frango, muçarela, milho, ervilha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2290, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 3 },
-          { name: 'Dog calabresa', description: 'Calabresa, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2390, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 4 },
-          { name: 'Dog bacon', description: 'Bacon, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2690, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 5 },
-          { name: 'Dog frango bacon', description: 'Frango, bacon, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2790, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 6 },
-          { name: 'Dog calabresa bacon', description: 'Calabresa, bacon, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2790, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 7 },
-          { name: 'Dog coração', description: 'Coração, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2690, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 8 },
-          { name: 'Dog coração bacon', description: 'Coração, bacon, muçarela, milho, ervilha, batata palha, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2790, image_url: '/img/patroas-lanches/products/dog.jpg', category: 'Dogs', sort_order: 9 },
-          { name: 'X-Salada', description: 'Hambúrguer, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2790, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 10 },
-          { name: 'X-Simples', description: 'Hambúrguer, ovo, presunto, muçarela, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2490, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 11 },
-          { name: 'X-calabresa', description: 'Calabresa, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3290, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 12 },
-          { name: 'X-Bacon', description: 'Hambúrguer, bacon, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3590, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 13 },
-          { name: 'X-frango', description: 'Frango, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 2890, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 14 },
-          { name: 'X-coração', description: 'Coração, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3590, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 15 },
-          { name: 'X-completo acebolado', description: 'Hambúrguer, ovo, presunto, muçarela, milho, ervilha, tomate, alface, cebola, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3290, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 16 },
-          { name: 'X-turbo', description: 'Dois hambúrgueres, 2 ovos, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3290, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 17 },
-          { name: 'X-da casa', description: 'Hambúrguer, calabresa, bacon, frango, coração, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 4290, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 18 },
-          { name: 'X-vegetariano', description: 'Hambúrguer de soja, ovo, muçarela, milho, ervilha, alface, tomate, cenoura, pepino, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3690, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 19 },
-          { name: 'X-frango bacon', description: 'Frango, bacon, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3790, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 20 },
-          { name: 'X-calabresa bacon', description: 'Calabresa, bacon, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 3890, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 21 },
-          { name: 'X-coração bacon', description: 'Coração, bacon, ovo, presunto, muçarela, milho, ervilha, tomate, alface, mostarda, ketchup, maionese e maionese da casa.', price_cents: 4190, image_url: '/img/patroas-lanches/products/xis.jpg', category: 'Xis', sort_order: 22 },
-          { name: 'Coca-Cola lata', description: '350ml.', price_cents: 700, image_url: '/img/patroas-lanches/products/bebida.jpg', category: 'Bebidas', sort_order: 23 },
-          { name: 'Coca-Cola 600ml', description: 'Garrafa 600ml.', price_cents: 1000, image_url: '/img/patroas-lanches/products/bebida.jpg', category: 'Bebidas', sort_order: 24 },
-          { name: 'Coca-Cola 2,5L', description: 'Garrafa 2,5 litros.', price_cents: 1800, image_url: '/img/patroas-lanches/products/bebida.jpg', category: 'Bebidas', sort_order: 25 },
-          { name: 'Fanta lata', description: '350ml.', price_cents: 700, image_url: '/img/patroas-lanches/products/bebida.jpg', category: 'Bebidas', sort_order: 26 },
-          { name: 'Fanta 2L', description: 'Garrafa 2 litros.', price_cents: 1700, image_url: '/img/patroas-lanches/products/bebida.jpg', category: 'Bebidas', sort_order: 27 },
-          { name: 'Guaraná 2L', description: 'Garrafa 2 litros.', price_cents: 1600, image_url: '/img/patroas-lanches/products/bebida.jpg', category: 'Bebidas', sort_order: 28 },
-          { name: 'Bacon (porção extra)', description: 'Porção extra de bacon.', price_cents: 1200, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 29 },
-          { name: 'Coração (porção extra)', description: 'Porção extra de coração.', price_cents: 1500, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 30 },
-          { name: 'Calabresa (porção extra)', description: 'Porção extra de calabresa.', price_cents: 1000, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 31 },
-          { name: 'Ovo (porção extra)', description: 'Porção extra de ovo.', price_cents: 300, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 32 },
-          { name: 'Cebola (porção extra)', description: 'Porção extra de cebola.', price_cents: 400, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 33 },
-          { name: 'Cebola caramelizada (porção extra)', description: 'Porção extra de cebola caramelizada.', price_cents: 500, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 34 },
-          { name: 'Maionese da casa pote P', description: 'Pote pequeno de maionese da casa.', price_cents: 300, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 35 },
-          { name: 'Maionese da casa pote M', description: 'Pote médio de maionese da casa.', price_cents: 500, image_url: '/img/patroas-lanches/products/porcao.jpg', category: 'Porções extras', sort_order: 36 },
-        ];
-      const prodCount = db.prepare('SELECT COUNT(*) AS n FROM products WHERE store_id = ?').get(pl.id).n;
-      const hasMarmita = db.prepare("SELECT 1 FROM products WHERE store_id = ? AND (category LIKE '%Marmita%' OR name LIKE '%Marmita%' OR category LIKE '%marmita%' OR name LIKE '%marmita%') LIMIT 1").get(pl.id);
-      const hasPatroasMenu = db.prepare("SELECT 1 FROM products WHERE store_id = ? AND name = 'Dog salsicha' LIMIT 1").get(pl.id);
-      if (prodCount === 0 || hasMarmita || !hasPatroasMenu) {
-        try {
-          const ins = db.prepare('INSERT INTO products (store_id, name, description, price_cents, image_url, category, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)');
-          const tx = db.transaction(() => {
-            db.prepare('DELETE FROM products WHERE store_id = ?').run(pl.id);
-            for (const p of produtos) ins.run(pl.id, p.name, p.description, p.price_cents, p.image_url || '', p.category, p.sort_order);
-          });
-          tx();
-          console.log(`[db] cardápio Patroas Lanches aplicado: ${produtos.length}`);
-        } catch (eProd) {
-          console.warn('[db] produtos Patroas Lanches:', eProd.message);
-          try { const b2=getSetting(pl.id,'business',{}); setSetting(pl.id,'business',{...b2,_debug_patroas_prod:String(eProd.message).slice(0,200)}); } catch {}
-        }
-      } else {
-        // Backfill de imagens ilustrativas para produtos sem foto.
-        const imgByCat = {
-          'Dogs': '/img/patroas-lanches/products/dog.jpg',
-          'Xis': '/img/patroas-lanches/products/xis.jpg',
-          'Bebidas': '/img/patroas-lanches/products/bebida.jpg',
-          'Porções extras': '/img/patroas-lanches/products/porcao.jpg',
-        };
-        const semFoto = db.prepare("SELECT id, category FROM products WHERE store_id = ? AND (image_url IS NULL OR image_url = '')").all(pl.id);
-        if (semFoto.length) {
-          const updImg = db.prepare('UPDATE products SET image_url = ? WHERE id = ?');
-          const txImg = db.transaction(() => {
-            for (const p of semFoto) { const url = imgByCat[p.category]; if (url) updImg.run(url, p.id); }
-          });
-          txImg();
-          console.log(`[db] imagens Patroas Lanches aplicadas: ${semFoto.length}`);
-        }
-      }
-      console.log(`[db] branding Patroas Lanches aplicado: ${pl.id}`);
-    }
+    require('./paulista-marmitas').aplicar({ db, getSetting, setSetting });
   } catch (e) {
-    console.warn('[db] branding Patroas Lanches:', e.message);
-    try { const pl=db.prepare("SELECT id FROM stores WHERE slug='comida-marmitas-lanches-doces'").get(); if(pl){ const b=getSetting(pl.id,'business',{}); setSetting(pl.id,'business',{...b,_debug_patroas:String(e.message).slice(0,200)}); } } catch {}
+    console.warn('[db] catálogo Paulista Marmitas:', e.message);
   }
 
   return first;

@@ -10,6 +10,7 @@
     return m ? m[1].toLowerCase() : 'principal';
   })();
   const IS_MDN = STORE_SLUG === 'mdn-presents';
+  const IS_PAULISTA = STORE_SLUG === 'comida-marmitas-lanches-doces';
   const CART_KEY = `ps_cart_v2_${STORE_SLUG}`;
   const CUSTOMER_KEY = `ps_customer_v2_${STORE_SLUG}`;
 
@@ -375,6 +376,8 @@
       ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> ${esc(note)}`
       : '';
 
+    if (IS_PAULISTA) aplicarPaulista();
+
     if (IS_MDN && !document.body.dataset.mdnHeader) {
       document.body.dataset.mdnHeader = '1';
       const bar = document.querySelector('.site-header .bar');
@@ -413,10 +416,84 @@
     }
   }
 
+  /* ------------------------- Paulista Marmitas -------------------------
+     Sem carrinho: consulta e pedido vão direto para o WhatsApp da loja. */
+  const ICONE_WA = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.4A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.2 1.1-1.7 1.1-.5.1-1 .1-1.7-.1-1.6-.5-3.5-1.6-4.9-3.3-.9-1-1.5-2.2-1.5-3.1 0-.6.3-1.2.6-1.5.2-.2.4-.2.6-.2h.4c.2 0 .3 0 .5.4l.6 1.5c.1.2 0 .4-.1.5l-.4.5c-.1.1-.2.3-.1.5.3.6.9 1.3 1.6 1.8.6.4 1 .5 1.2.6.2.1.4 0 .5-.1l.6-.7c.1-.2.3-.2.5-.1l1.4.7c.2.1.4.2.4.3.1.2.1.5-.1.9Z"/></svg>`;
+  const linkWa = (texto) => `https://wa.me/${esc(state.business.whatsapp)}?text=${encodeURIComponent(texto)}`;
+  const saudacao = () => `Olá! Vi o cardápio online da ${state.business.name}.`;
+
+  function aplicarPaulista() {
+    const b = state.business;
+    el('menuTitle').textContent = 'Marmitas e encomendas';
+    // "Entrega grátis" sem dizer os bairros seria promessa demais: a faixa explica
+    el('heroChips').innerHTML = '';
+    el('heroBadge').textContent = state.accepting ? 'Disk entrega' : 'Pedidos fechados agora';
+
+    const fone = String(b.whatsapp || '').replace(/^55/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
+    const entrega = (state.delivery.periods_note || '').trim();
+    const cartao = (state.payments || []).some((p) => /^cartao/.test(p.id));
+    const geral = `${saudacao()} Gostaria de consultar as opções e os valores.`;
+    const pedido = `${saudacao()} Quero fazer um pedido.`;
+
+    let faixa = el('paulistaFaixa');
+    if (!faixa) {
+      faixa = document.createElement('div');
+      faixa.id = 'paulistaFaixa';
+      faixa.className = 'pm-faixa';
+      el('heroCard').appendChild(faixa);
+    }
+    faixa.innerHTML = `
+      <div class="pm-info">
+        ${entrega ? `<p class="pm-entrega">${esc(entrega)}</p>` : ''}
+        ${cartao ? '<p class="pm-cartao">Aceitamos cartões</p>' : ''}
+      </div>
+      ${b.whatsapp ? `<div class="pm-contato">
+        <p class="pm-fone"><span>Faça sua encomenda</span><a href="${linkWa(pedido)}" target="_blank" rel="noopener">${esc(fone)}</a></p>
+        <div class="pm-acoes">
+          ${state.accepting ? `<a class="pm-btn pm-pedir" href="${linkWa(pedido)}" target="_blank" rel="noopener">${ICONE_WA} Fazer pedido</a>` : ''}
+          <a class="pm-btn pm-consultar" href="${linkWa(geral)}" target="_blank" rel="noopener">Consultar opções e valores</a>
+        </div>
+      </div>` : ''}`;
+
+    let topo = el('paulistaTopo');
+    if (!topo && b.whatsapp) {
+      topo = document.createElement('a');
+      topo.id = 'paulistaTopo';
+      topo.className = 'pm-btn pm-topo';
+      topo.target = '_blank';
+      topo.rel = 'noopener';
+      topo.innerHTML = `${ICONE_WA} WhatsApp`;
+      document.querySelector('.header-actions').appendChild(topo);
+    }
+    if (topo) topo.href = linkWa(geral);
+  }
+
+  function cartaoPaulista(p) {
+    const emEstoque = isInStock(p);
+    const preco = p.price_cents > 0 ? brl.format(p.price_cents / 100) : '';
+    const item = `${p.name}${preco ? ` (${preco})` : ''}`;
+    const temWa = !!state.business.whatsapp;
+    return `<article class="card${emEstoque ? '' : ' esgotado'}">
+      <div class="card-media${p.image_url ? '' : ' sem-foto'}">
+        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="placeholder">${PLACEHOLDER}</div>`}
+        ${emEstoque ? '' : '<span class="stock-badge" role="status">Esgotado</span>'}
+      </div>
+      <div class="card-body">
+        <h3>${esc(p.name)}</h3>
+        <p class="desc">${esc(p.description || '')}</p>
+        <div class="price${preco ? '' : ' pm-consulta'}">${preco || 'Valor sob consulta'}</div>
+        ${temWa ? `<div class="pm-acoes">
+          ${emEstoque && state.accepting ? `<a class="pm-btn pm-pedir" href="${linkWa(`${saudacao()} Quero pedir: ${item}.`)}" target="_blank" rel="noopener" aria-label="Pedir ${esc(p.name)} pelo WhatsApp">${ICONE_WA} Pedir</a>` : ''}
+          <a class="pm-btn pm-consultar" href="${linkWa(`${saudacao()} Gostaria de consultar as opções e os valores de: ${p.name}.`)}" target="_blank" rel="noopener" aria-label="Consultar opções e valores de ${esc(p.name)}">Consultar opções e valores</a>
+        </div>` : ''}
+      </div>
+    </article>`;
+  }
+
   function renderCategories() {
     const cats = ['TODOS', ...state.menu.categories];
     const nav = el('cats');
-    nav.hidden = cats.length <= 2;
+    nav.hidden = cats.length <= 2 || (IS_PAULISTA && state.products.length <= 6);
     el('catsScroll').innerHTML = cats
       .map(
         (c) =>
@@ -526,6 +603,7 @@
 
     grid.innerHTML = list
       .map((p, idx) => {
+        if (IS_PAULISTA) return cartaoPaulista(p);
         const qty = qtdNoCarrinho(p.id);
         const emEstoque = isInStock(p);
         const gruposMontagem = gruposDaMontagem(p.opcoes);

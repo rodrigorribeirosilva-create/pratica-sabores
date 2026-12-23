@@ -351,6 +351,11 @@ router.post(
           return res.status(409).json({ error: `${p.name} está esgotado no momento. Remova o produto do carrinho para continuar.` });
         }
 
+        // Paulista Marmitas: item sem preço nunca vira pedido de R$ 0,00.
+        if (!p.price_cents && store.slug === require('./paulista-marmitas').SLUG) {
+          return res.status(400).json({ error: `Consulte o valor de ${p.name} pelo WhatsApp da loja.` });
+        }
+
         let montagem = null;
         try {
           montagem = p.opcoes_json ? JSON.parse(p.opcoes_json) : null;

@@ -213,7 +213,9 @@ function productPayload(body, store, existing = null) {
   const name = String(body.name || '').trim();
   if (name.length < 2) return { error: 'Informe o nome do produto.' };
   const price_cents = parseMoneyToCents(body.price_cents ?? body.price);
-  if (price_cents <= 0) return { error: 'Informe um preço válido.' };
+  // Paulista Marmitas: sem preço o item aparece como "Valor sob consulta".
+  const semPrecoOk = price_cents === 0 && store && store.slug === require('./paulista-marmitas').SLUG;
+  if (price_cents <= 0 && !semPrecoOk) return { error: 'Informe um preço válido.' };
   // trava contra preço digitado errado (ex.: R$ 189,00 virar R$ 18.900,00)
   if (price_cents > 5000000) {
     return { error: 'Preço muito alto (acima de R$ 50.000). Confira se digitou certo — ex.: 189,00.' };
