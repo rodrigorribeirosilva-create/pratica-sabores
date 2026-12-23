@@ -472,6 +472,7 @@ router.post(
       const desconto_cents = calcularDesconto(subtotal_bruto_cents, cfgDesconto);
       const subtotal_cents = subtotal_bruto_cents - desconto_cents;
 
+      const paulista = require('./paulista-marmitas');
       let fee_cents = 0;
       if (fulfillment === 'delivery') {
         fee_cents = Number(delivery.fee_cents || 0);
@@ -479,11 +480,12 @@ router.post(
         // frete grátis continua olhando o valor cheio: o desconto não pode
         // tirar o cliente da faixa de entrega grátis
         if (freeAbove > 0 && subtotal_bruto_cents >= freeAbove) fee_cents = 0;
+        // Paulista: os bairros anunciados como grátis não pagam a taxa do painel
+        if (paulista.SLUG === store.slug && paulista.entregaGratis(neighborhood)) fee_cents = 0;
       }
       const total_cents = subtotal_cents + fee_cents;
 
       // Paulista Marmitas: item sem preço entra como "a combinar", nunca como R$ 0,00.
-      const paulista = require('./paulista-marmitas');
       if (store.slug === paulista.SLUG) {
         paulista.marcarPendencias(resolved, { fulfillment, neighborhood, taxaCents: fee_cents });
       }
