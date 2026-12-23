@@ -65,13 +65,16 @@ function gravar(storeId, dados) {
   if (typeof global.__psLimparCacheDominios === 'function') global.__psLimparCacheDominios();
 }
 
+function exigirSemRepeticao(storeId, dominio) {
+  if (!dominio) return;
+  const outra = listStores().find((s) => Number(s.id) !== Number(storeId) && ler(s.id).dominio === dominio);
+  if (outra) throw new Error(`Esse endereço já é da loja ${outra.name}.`);
+}
+
 function salvar(storeId, texto) {
   const dominio = normalizar(texto);
   const atual = ler(storeId);
-  if (dominio) {
-    const outra = listStores().find((s) => Number(s.id) !== Number(storeId) && ler(s.id).dominio === dominio);
-    if (outra) throw new Error(`Esse endereço já é da loja ${outra.name}.`);
-  }
+  exigirSemRepeticao(storeId, dominio);
   if (dominio !== atual.dominio || !dominio) gravar(storeId, { dominio, ok: false, conferido_em: '' });
   return ler(storeId);
 }
@@ -91,9 +94,38 @@ async function conferir(storeId) {
   } catch {
     motivo = 'nao_abre';
   }
-  // o endereço pode ter sido trocado enquanto a conferência rodava
-  if (ler(storeId).dominio === dominio) gravar(storeId, { dominio, ok: !motivo, conferido_em: new Date().toISOString() });
+  // o endereço pode ter sido trocado enquanto a conferência rodava;
+  // só grava quando a situação muda (cada gravação gera um backup na nuvem)
+  const agora = ler(storeId);
+  if (agora.dominio === dominio && agora.ok !== !motivo) gravar(storeId, { dominio, ok: !motivo, conferido_em: new Date().toISOString() });
   return { ...ler(storeId), motivo };
+}
+
+async function identidade(dominio) {
+  const r = await fetch(`https://${dominio}/manifest.json?c=${Date.now()}`, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+  const m = r.ok ? await r.json().catch(() => null) : null;
+  return m && m.name ? { nome: String(m.name), chave: `${m.name}|${m.start_url || ''}` } : null;
+}
+
+/**
+ * Não deixa pegar o endereço de um cliente da outra plataforma. Lá, um nome
+ * livre responde com a identificação genérica; um nome usado, com a da empresa.
+ * `estrito`: na dúvida, recusa (é o caso quando o DNS vai mudar sozinho).
+ */
+async function exigirLivre(dominio, estrito) {
+  let alvo = null;
+  let livre = null;
+  try {
+    const saude = await fetch(`https://${dominio}/healthz?c=${Date.now()}`, { redirect: 'manual', signal: AbortSignal.timeout(10000) });
+    if (((await saude.json().catch(() => ({}))) || {}).instancia) return; // já é daqui
+    const sorteado = `livre-${crypto.randomBytes(5).toString('hex')}.${DOMINIO_BASE}`;
+    [alvo, livre] = await Promise.all([identidade(dominio), identidade(sorteado)]);
+  } catch {
+    /* sem resposta: trata abaixo */
+  }
+  if (alvo && livre && alvo.chave === livre.chave) return;
+  if (alvo && livre) throw Object.assign(new Error(`Esse endereço já é usado por ${alvo.nome}. Escolha outro nome.`), { amigavel: true });
+  if (estrito) throw Object.assign(new Error('Não consegui confirmar se esse nome está livre. Tente de novo em instantes.'), { amigavel: true });
 }
 
 /** Origem dos links da loja: "https://endereço-curto" se já conferido; senão, a informada. */
@@ -113,4 +145,4 @@ function linkPorSlug(slug, padrao) {
   return st ? linkLoja(st, padrao) : `${padrao}/l/${slug}`;
 }
 
-module.exports = { DOMINIO_BASE, DESTINO, INSTANCIA, normalizar, ler, salvar, conferir, origem, linkLoja, linkPorSlug };
+module.exports = { DOMINIO_BASE, DESTINO, INSTANCIA, normalizar, ler, salvar, conferir, exigirLivre, exigirSemRepeticao, origem, linkLoja, linkPorSlug };

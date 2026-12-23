@@ -16,6 +16,7 @@ const storage = require('./storage');
 const { resolveUploadDir } = require('./paths');
 const rastreio = require('./rastreio');
 const endereco = require('./endereco');
+const enderecoAuto = require('./endereco-auto');
 
 const {
   db,
@@ -527,6 +528,7 @@ router.delete('/stores/:id', requireMaster, (req, res) => {
   if (String((req.body || {}).confirm || '') !== store.slug) {
     return res.status(400).json({ error: `Digite o endereço "${store.slug}" para confirmar a exclusão.` });
   }
+  enderecoAuto.desligar(endereco.ler(store.id).dominio);
   // apaga TUDO que pertence a esta loja (produtos, pedidos, agenda, clientes,
   // aparelhos, contrato, mensalidades, visitas e configurações)
   const tabelas = [
@@ -594,6 +596,7 @@ function respostaEndereco(st, e, motivo) {
     funcionando: e.ok,
     conferido_em: e.conferido_em,
     motivo: motivo || '',
+    ...enderecoAuto.situacao(st.id),
     link_atual: { cardapio: link, painel: `${link}/admin` },
   };
 }
@@ -604,11 +607,18 @@ router.get('/stores/:id/dominio', requireMaster, (req, res) => {
   res.json(respostaEndereco(st, endereco.ler(st.id)));
 });
 
-router.patch('/stores/:id/dominio', requireMaster, (req, res) => {
+router.patch('/stores/:id/dominio', requireMaster, async (req, res) => {
   const st = getStoreById(req.params.id);
   if (!st) return res.status(404).json({ error: 'Loja não encontrada.' });
   try {
-    res.json(respostaEndereco(st, endereco.salvar(st.id, (req.body || {}).dominio)));
+    const antigo = endereco.ler(st.id).dominio;
+    const novo = endereco.normalizar((req.body || {}).dominio);
+    endereco.exigirSemRepeticao(st.id, novo);
+    if (novo && novo !== antigo && enderecoAuto.daBase(novo)) await endereco.exigirLivre(novo);
+    const e = endereco.salvar(st.id, novo);
+    if (antigo && antigo !== novo) await enderecoAuto.desligar(antigo);
+    enderecoAuto.ligar(st.id);
+    res.json(respostaEndereco(st, e));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -619,6 +629,7 @@ router.post('/stores/:id/dominio/conferir', requireMaster, async (req, res) => {
   const st = getStoreById(req.params.id);
   if (!st) return res.status(404).json({ error: 'Loja não encontrada.' });
   const e = await endereco.conferir(st.id);
+  if (!e.ok) enderecoAuto.ligar(st.id); // com as chaves: tenta ligar de novo
   res.json(respostaEndereco(st, e, e.motivo));
 });
 

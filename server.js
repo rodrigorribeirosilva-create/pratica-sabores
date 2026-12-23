@@ -1575,6 +1575,8 @@ async function main() {
     console.log(`   Painel master: http://localhost:${PORT}/master`);
     console.log(`   Persistência na nuvem: ${remote.ATIVO ? 'ATIVA' : 'desligada (sem SUPABASE_URL/KEY)'}`);
     setTimeout(aquecerPrevias, 800);
+    // termina de ligar os endereços curtos que ficaram pendentes
+    setTimeout(() => require('./src/endereco-auto').retomar(), Number(process.env.ENDERECO_INTERVALO_MS) || 15000).unref();
   });
 
   // Salva o estado final ao desligar (deploy/reinício)
