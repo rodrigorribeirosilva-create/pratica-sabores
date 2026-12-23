@@ -139,4 +139,4 @@ function valoresACombinar(itens, pedido, brl) {
   };
 }
 
-module.exports = { SLUG, aplicar, marcarPendencias, valoresACombinar };
+module.exports = { SLUG, aplicar, entregaGratis, marcarPendencias, valoresACombinar };

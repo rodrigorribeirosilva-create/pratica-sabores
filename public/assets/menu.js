@@ -239,7 +239,7 @@
     const feeCfg = Number(state.delivery.fee_cents || 0);
     const freeAbove = Number(state.delivery.free_above_cents || 0);
     // entrega grátis continua olhando o valor cheio (como sempre foi)
-    const fee = freeAbove > 0 && subtotalBruto >= freeAbove ? 0 : feeCfg;
+    const fee = (freeAbove > 0 && subtotalBruto >= freeAbove) || semTaxaPaulista() ? 0 : feeCfg;
     return {
       items,
       count,
@@ -345,7 +345,7 @@
 
     const chips = [];
     if (state.delivery.fee_cents > 0) chips.push(`Entrega ${brl.format(state.delivery.fee_cents / 100)}`);
-    else chips.push('Entrega grátis');
+    else chips.push(IS_PAULISTA ? 'Entrega conforme o bairro' : 'Entrega grátis');
     if (state.delivery.periods?.length) {
       const n = state.delivery.periods.length;
       chips.push(n === 1 ? '1 horário' : `${n} horários`);
@@ -376,8 +376,6 @@
     el('heroNote').innerHTML = note
       ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> ${esc(note)}`
       : '';
-
-    if (IS_PAULISTA) aplicarPaulista();
 
     if (IS_MDN && !document.body.dataset.mdnHeader) {
       document.body.dataset.mdnHeader = '1';
@@ -418,93 +416,30 @@
   }
 
   /* ------------------------- Paulista Marmitas -------------------------
-     Item sem preço vai no pedido como "a combinar"; a entrega é grátis só nos
-     bairros do cartão (o servidor aplica a mesma regra ao gravar o pedido). */
+     Mesmo modelo de página das outras lojas. Item sem preço vai no pedido como
+     "a combinar"; a entrega é grátis só nos bairros do cartão (o servidor aplica
+     a mesma regra ao gravar o pedido). */
   const entregaGratis = (bairro) =>
     /canasvieira|cachoeira/.test(String(bairro || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+  /** Bairro que está no formulário; antes dele, o do último pedido deste celular. */
+  const bairroAtual = () =>
+    el('fNeighborhood') ? el('fNeighborhood').value : JSON.parse(localStorage.getItem(CUSTOMER_KEY) || '{}').neighborhood;
+  const semTaxaPaulista = () => {
+    if (!IS_PAULISTA) return false;
+    const modo = document.querySelector('#checkoutForm input[name="fulfillment"]:checked');
+    return (modo && modo.value === 'pickup') || entregaGratis(bairroAtual());
+  };
   const precoItem = (cents) => (IS_PAULISTA && !cents ? 'a combinar' : brl.format(cents / 100));
   const faltaPreco = (t) => IS_PAULISTA && t.items.some((i) => !i.price_cents);
   /** Total em texto. `taxaAberta`: a entrega ainda depende do bairro. */
   const valorTexto = (cents, t, taxaAberta = false) =>
     faltaPreco(t) || taxaAberta ? (cents > 0 ? `${brl.format(cents / 100)} + a combinar` : 'A combinar') : brl.format(cents / 100);
-  const taxaTexto = (t) => (t.fee ? brl.format(t.fee / 100) : IS_PAULISTA ? 'Conforme o bairro' : 'Grátis');
-
-  const ICONE_WA = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.4A10 10 0 1 0 12 2Zm5.3 14.2c-.2.6-1.2 1.1-1.7 1.1-.5.1-1 .1-1.7-.1-1.6-.5-3.5-1.6-4.9-3.3-.9-1-1.5-2.2-1.5-3.1 0-.6.3-1.2.6-1.5.2-.2.4-.2.6-.2h.4c.2 0 .3 0 .5.4l.6 1.5c.1.2 0 .4-.1.5l-.4.5c-.1.1-.2.3-.1.5.3.6.9 1.3 1.6 1.8.6.4 1 .5 1.2.6.2.1.4 0 .5-.1l.6-.7c.1-.2.3-.2.5-.1l1.4.7c.2.1.4.2.4.3.1.2.1.5-.1.9Z"/></svg>`;
-  const linkWa = (texto) => `https://wa.me/${esc(state.business.whatsapp)}?text=${encodeURIComponent(texto)}`;
-  const saudacao = () => `Olá! Vi o cardápio online da ${state.business.name}.`;
-
-  function aplicarPaulista() {
-    const b = state.business;
-    el('menuTitle').textContent = 'Marmitas e encomendas';
-    // "Entrega grátis" sem dizer os bairros seria promessa demais: a faixa explica
-    el('heroChips').innerHTML = '';
-    el('heroBadge').textContent = state.accepting ? 'Disk entrega' : 'Pedidos fechados agora';
-
-    const fone = String(b.whatsapp || '').replace(/^55/, '').replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
-    const entrega = (state.delivery.periods_note || '').trim();
-    const cartao = (state.payments || []).some((p) => /^cartao/.test(p.id));
-    const geral = `${saudacao()} Gostaria de consultar as opções e os valores.`;
-    const pedido = `${saudacao()} Quero fazer uma encomenda.`;
-
-    let faixa = el('paulistaFaixa');
-    if (!faixa) {
-      faixa = document.createElement('div');
-      faixa.id = 'paulistaFaixa';
-      faixa.className = 'pm-faixa';
-      el('heroCard').appendChild(faixa);
-    }
-    faixa.innerHTML = `
-      <div class="pm-info">
-        ${entrega ? `<p class="pm-entrega">${esc(entrega)}</p>` : ''}
-        ${cartao ? '<p class="pm-cartao">Aceitamos cartões</p>' : ''}
-      </div>
-      ${b.whatsapp ? `<div class="pm-contato">
-        <p class="pm-fone"><span>Faça sua encomenda</span><a href="${linkWa(pedido)}" target="_blank" rel="noopener">${esc(fone)}</a></p>
-        <div class="pm-acoes">
-          ${state.accepting ? `<a class="pm-btn pm-pedir" href="#menuTitle">Fazer pedido</a>` : ''}
-          <a class="pm-btn pm-consultar" href="${linkWa(geral)}" target="_blank" rel="noopener">Consultar opções e valores</a>
-        </div>
-      </div>` : ''}`;
-
-    let topo = el('paulistaTopo');
-    if (!topo && b.whatsapp) {
-      topo = document.createElement('a');
-      topo.id = 'paulistaTopo';
-      topo.className = 'pm-btn pm-topo';
-      topo.target = '_blank';
-      topo.rel = 'noopener';
-      topo.setAttribute('aria-label', 'Falar no WhatsApp');
-      topo.innerHTML = `${ICONE_WA}<span>WhatsApp</span>`;
-      document.querySelector('.header-actions').prepend(topo);
-    }
-    if (topo) topo.href = linkWa(geral);
-  }
-
-  function cartaoPaulista(p, action) {
-    const emEstoque = isInStock(p);
-    const preco = p.price_cents > 0 ? brl.format(p.price_cents / 100) : '';
-    const temWa = !!state.business.whatsapp;
-    return `<article class="card${emEstoque ? '' : ' esgotado'}">
-      <div class="card-media${p.image_url ? '' : ' sem-foto'}">
-        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy">` : `<div class="placeholder">${PLACEHOLDER}</div>`}
-        ${emEstoque ? '' : '<span class="stock-badge" role="status">Esgotado</span>'}
-      </div>
-      <div class="card-body">
-        <h3>${esc(p.name)}</h3>
-        <p class="desc">${esc(p.description || '')}</p>
-        <div class="price${preco ? '' : ' pm-consulta'}">${preco || 'Valor sob consulta'}</div>
-        <div class="pm-acoes">
-          ${action}
-          ${temWa ? `<a class="pm-btn pm-consultar" href="${linkWa(`${saudacao()} Gostaria de consultar as opções e os valores de: ${p.name}.`)}" target="_blank" rel="noopener" aria-label="Consultar opções e valores de ${esc(p.name)}">Consultar opções e valores</a>` : ''}
-        </div>
-      </div>
-    </article>`;
-  }
+  const taxaTexto = (t) => (t.fee ? brl.format(t.fee / 100) : IS_PAULISTA && !semTaxaPaulista() ? 'Conforme o bairro' : 'Grátis');
 
   function renderCategories() {
     const cats = ['TODOS', ...state.menu.categories];
     const nav = el('cats');
-    nav.hidden = cats.length <= 2 || (IS_PAULISTA && state.products.length <= 6);
+    nav.hidden = cats.length <= 2;
     el('catsScroll').innerHTML = cats
       .map(
         (c) =>
@@ -648,7 +583,6 @@
                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
                ${IS_MDN ? '+ ADICIONAR' : 'Adicionar'}
              </button>`;
-        if (IS_PAULISTA) return cartaoPaulista(p, action);
         const waBtn =
           emEstoque && state.segment === 'catalogo' && state.business.whatsapp
             ? `<a class="wa-item" href="https://wa.me/${esc(state.business.whatsapp)}?text=${encodeURIComponent(
@@ -673,7 +607,7 @@
             <h3>${esc(p.name)}</h3>
             <p class="desc">${esc(p.description || '')}</p>
             <div class="card-foot">
-              <div class="price">${brl.format(p.price_cents / 100)}</div>
+              <div class="price">${IS_PAULISTA && !p.price_cents ? 'A combinar' : brl.format(p.price_cents / 100)}</div>
               ${action}
             </div>
             ${waBtn}
@@ -1388,8 +1322,8 @@
     function resumoPaulista() {
       const retirada = (body.querySelector('input[name="fulfillment"]:checked') || {}).value === 'pickup';
       const bairro = el('fNeighborhood').value.trim();
-      const taxa = retirada ? 0 : t.fee;
-      const aberta = !retirada && !t.fee && !entregaGratis(bairro);
+      const taxa = totals().fee;
+      const aberta = !retirada && !taxa && !entregaGratis(bairro);
       el('feeLine').firstElementChild.textContent = retirada ? 'Retirada' : 'Taxa de entrega';
       el('feeLine').lastElementChild.textContent = taxa
         ? brl.format(taxa / 100)

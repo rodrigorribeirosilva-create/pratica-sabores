@@ -728,10 +728,11 @@ async function main() {
       } catch {}
     }
 
-    // Visual vermelho e amarelo (o do cartão) exclusivo da Paulista Marmitas.
+    // Paulista Marmitas: mesmo modelo e cores da Prática Sabores, com a logo dela.
     if (!ehPainel && store.slug === require('./src/paulista-marmitas').SLUG) {
       html = html
         .replace('<body', '<body class="paulista-visual"')
+        .replace(/<meta name="theme-color"[^>]*>/g, '<meta name="theme-color" content="#1e6b4f">')
         .replace(/<title>[^<]*<\/title>/, `<title>${esc(store.name)} · Rohelari Digital</title>`)
         .replace('</strong> · <span id="footerAddr">', '</strong> <span id="footerAddr">')
         .replace('Pedidos pelo WhatsApp · Pagamento na entrega ou Pix', 'Pedidos pelo WhatsApp · Imagens ilustrativas')
