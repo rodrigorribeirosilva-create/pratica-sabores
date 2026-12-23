@@ -17,6 +17,9 @@
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  /* Paulista Marmitas: produto pode ficar sem preço ("Valor sob consulta") */
+  const SEM_PRECO_OK = API_PREFIX.toLowerCase() === '/l/comida-marmitas-lanches-doces';
+
   const state = {
     products: [],
     orders: [],
@@ -451,7 +454,7 @@
           <div class="p-name">${esc(p.name)} ${p.active ? '' : '<span class="tag off">oculto</span>'}</div>
           <div class="p-desc">${esc(p.description || 'Sem descrição')}</div>
           <div class="p-meta">
-            <span class="p-price">${brl.format(p.price_cents / 100)}</span>
+            <span class="p-price">${SEM_PRECO_OK && !p.price_cents ? 'Valor sob consulta' : brl.format(p.price_cents / 100)}</span>
             <span class="tag">${esc(p.category || 'Sem categoria')}</span>
             <span class="tag ${emEstoque ? 'on' : 'stock-out'}">${emEstoque ? 'em estoque' : 'esgotado'}</span>
             ${
@@ -575,7 +578,12 @@
     state.editingId = product ? product.id : null;
     el('productModalTitle').textContent = product ? 'Editar produto' : 'Novo produto';
     el('pName').value = product ? product.name : '';
-    el('pPrice').value = product ? moneyInput(product.price_cents) : '';
+    el('pPrice').value = product && !(SEM_PRECO_OK && !product.price_cents) ? moneyInput(product.price_cents) : '';
+    if (SEM_PRECO_OK) {
+      // esta loja pode deixar o preço em branco: o cliente vê "Valor sob consulta"
+      el('pPrice').required = false;
+      el('pPrice').placeholder = 'Em branco = sob consulta';
+    }
     // novo produto: se a loja já tem categorias, deixa em branco (ela escolhe);
     // se é loja nova, sugere a categoria do tipo de negócio
     el('pCategory').value = product ? product.category : '';
